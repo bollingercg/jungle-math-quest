@@ -192,6 +192,10 @@ class Game:
         self.relic_imgs = [art.sprite(art.RELIC_ROWS[k]) for k, _, _ in RELICS]
         self.water = [art.water_tile(f) for f in range(5)]
         self.bridge = [art.bridge_tile(f) for f in range(5)]
+        self.shading = art.map_shading(MAP)
+        self.vignette = art.vignette(LW, len(MAP) * TILE)
+        self.clouds = [art.cloud_shadow(s) for s in (1, 2, 3)]
+        self.player_shadow = art.blob_shadow(12, 4)
         self.backdrop = pygame.Surface((LW, LH))
         art.jungle_backdrop(self.backdrop, 0)
         self.particles = Particles()
@@ -422,10 +426,20 @@ class Game:
                     low.blit(self.bridge[f], (x, y))
                 elif ch == "G":
                     low.blit(art.gate_tile(self.gate_open, self.t), (x, y))
-                    if self.gate_open:
-                        art.sparkle(low, x + 2, y + 2, self.t * 5, GOLD)
-                        art.sparkle(low, x + 13, y + 6, self.t * 5 + 2, GOLD)
+        for layer in self.shading:
+            low.blit(layer, (0, MAP_Y))
+        for r, row in enumerate(MAP):
+            for c, ch in enumerate(row):
+                x, y = c * TILE, MAP_Y + r * TILE
+                if ch == "G" and self.gate_open:
+                    pulse = 0.8 + 0.2 * math.sin(self.t * 6)
+                    art.glow(low, (x + 8, y + 9), 22, GOLD, pulse)
+                    art.sparkle(low, x + 2, y + 2, self.t * 5, GOLD)
+                    art.sparkle(low, x + 13, y + 6, self.t * 5 + 2, GOLD)
                 elif ch == "D" and not self.site_done((r, c)):
+                    topic = RELICS[SITE_RELIC[(r, c)]][2]
+                    pulse = 0.55 + 0.45 * math.sin(self.t * 3 + c)
+                    art.glow(low, (x + 8, y + 9), 10, TOPIC_COLOR[topic], pulse)
                     art.sparkle(low, x + 13, y + 3, self.t * 4 + c, WHITE)
         for bx, by, ph, col in self.butterflies:
             wing = int(ph * 8) % 2
@@ -438,8 +452,18 @@ class Game:
         if self.facing < 0:
             frame = pygame.transform.flip(frame, True, False)
         x, y = int(self.pos[0]), int(self.pos[1]) + MAP_Y
-        pygame.draw.ellipse(low, C["grass_d"], (x + 2, y + 12, 12, 4))
+        low.blit(self.player_shadow, (x + 3, y + 13))
         low.blit(frame, (x + 1, y - 3))
+        map_h = len(MAP) * TILE
+        low.set_clip((0, MAP_Y, LW, map_h))
+        for k, cloud in enumerate(self.clouds):  # cloud shadows drift across the jungle
+            cw, ch_ = cloud.get_size()
+            span = LW + cw
+            cx = (self.t * (6 + 3 * k) + k * span / 3) % span - cw
+            cy = MAP_Y + (k * 53 + 10) % (map_h - ch_ // 2) - ch_ // 3
+            low.blit(cloud, (int(cx), int(cy)))
+        low.set_clip(None)
+        low.blit(self.vignette, (0, MAP_Y))
         self.blit_low()
         self.draw_hud()
         if self.bubble_time > 0:

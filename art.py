@@ -428,3 +428,130 @@ def jungle_backdrop(surf, t, seed=4):
             else:
                 tile = grass_tile(tx * 3 + ty)
             surf.blit(tile, (tx, ty))
+
+
+# ---------------------------------------------------------------- lighting
+SHADOW = (10, 25, 60)          # cool blue shade, laid over the map with alpha
+SUN = (255, 248, 190)
+_KEY = (255, 0, 255)
+
+
+def _layer(w, h, alpha):
+    s = pygame.Surface((w, h))
+    s.fill(_KEY)
+    s.set_colorkey(_KEY)
+    s.set_alpha(alpha)
+    return s
+
+
+def map_shading(grid):
+    """Static light & shadow overlays for a tile map: a list of surfaces to blit
+    in order. The sun is up-left, so trees and ruins cast shadows down-right,
+    water and the path sit lower than the grass, and ruin walls are beveled.
+    Each layer has one uniform alpha, so overlapping shadows never stack."""
+    rows, cols = len(grid), len(grid[0])
+    w, h = cols * TILE, rows * TILE
+
+    def at(r, c):
+        return grid[r][c] if 0 <= r < rows and 0 <= c < cols else "T"
+
+    soft, core, light = _layer(w, h, 55), _layer(w, h, 80), _layer(w, h, 70)
+    dapple = _layer(w, h, 30)
+    rnd = random.Random(7)
+    casters = "T#G"
+    for r in range(rows):
+        for c in range(cols):
+            ch, x, y = at(r, c), c * TILE, r * TILE
+            if ch == "T":  # leafy canopy silhouette
+                pygame.draw.circle(soft, SHADOW, (x + 11, y + 12), 10)
+                pygame.draw.circle(core, SHADOW, (x + 10, y + 11), 8)
+                for _ in range(5):  # ragged leafy edge
+                    pygame.draw.circle(soft, SHADOW, (x + rnd.randrange(10, 20), y + rnd.randrange(12, 22)), 3)
+                    pygame.draw.circle(core, SHADOW, (x + rnd.randrange(8, 18), y + rnd.randrange(10, 20)), 2)
+            elif ch in "#G":  # tall stone walls
+                pygame.draw.rect(soft, SHADOW, (x + 2, y + 2, TILE + 4, TILE + 5))
+                pygame.draw.rect(core, SHADOW, (x + 1, y + 1, TILE + 3, TILE + 3))
+    for r in range(rows):  # casters aren't shaded by their neighbors
+        for c in range(cols):
+            if at(r, c) in casters:
+                rect = (c * TILE, r * TILE, TILE, TILE)
+                soft.fill(_KEY, rect)
+                core.fill(_KEY, rect)
+
+    for r in range(rows):
+        for c in range(cols):
+            ch, x, y = at(r, c), c * TILE, r * TILE
+            if ch == "~":  # banks shade the water, far shores catch the light
+                if at(r - 1, c) not in "~=":
+                    pygame.draw.rect(soft, SHADOW, (x, y, TILE, 6))
+                    pygame.draw.rect(core, SHADOW, (x, y, TILE, 3))
+                if at(r, c - 1) == "=":
+                    pygame.draw.rect(core, SHADOW, (x, y, 3, TILE))
+                elif at(r, c - 1) not in "~":
+                    pygame.draw.rect(soft, SHADOW, (x, y, 5, TILE))
+                    pygame.draw.rect(core, SHADOW, (x, y, 2, TILE))
+                if at(r + 1, c) not in "~=":
+                    pygame.draw.rect(light, C["white"], (x, y + 14, TILE, 2))
+                if at(r, c + 1) not in "~=":
+                    pygame.draw.rect(light, C["white"], (x + 14, y, 2, TILE))
+            elif ch in "#G":  # bevel: sunlit top, shaded wall face below
+                if at(r - 1, c) not in "#G":
+                    pygame.draw.rect(light, SUN, (x, y, TILE, 2))
+                if at(r, c - 1) not in "#G":
+                    pygame.draw.rect(light, SUN, (x, y, 1, TILE))
+                if at(r + 1, c) not in "#G":
+                    pygame.draw.rect(core, SHADOW, (x, y + 12, TILE, 4))
+                if at(r, c + 1) not in "#G":
+                    pygame.draw.rect(core, SHADOW, (x + 14, y, 2, TILE))
+            elif ch == ":":  # worn trail sits a little below the grass
+                if at(r - 1, c) not in ":=":
+                    pygame.draw.rect(core, SHADOW, (x, y, TILE, 2))
+                if at(r, c - 1) not in ":=":
+                    pygame.draw.rect(core, SHADOW, (x, y, 2, TILE))
+                if at(r + 1, c) not in ":=":
+                    pygame.draw.rect(light, SUN, (x, y + 15, TILE, 1))
+                if at(r, c + 1) not in ":=":
+                    pygame.draw.rect(light, SUN, (x + 15, y, 1, TILE))
+            elif ch in ".," and rnd.random() < 0.3:  # sun dapples through the canopy
+                pygame.draw.ellipse(dapple, SUN, (x + rnd.randrange(0, 8), y + rnd.randrange(0, 10), 8, 5))
+    return [soft, core, dapple, light]
+
+
+def vignette(w, h, strength=120):
+    """Soft darkening toward the edges of the map."""
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    for y in range(h):
+        ny = (y / (h - 1)) * 2 - 1
+        for x in range(w):
+            nx = (x / (w - 1)) * 2 - 1
+            d = min(1.0, max(0.0, nx * nx * 0.7 + ny * ny * 0.7 - 0.3) / 1.1)
+            if d:
+                s.set_at((x, y), (*SHADOW, int(strength * d * d)))
+    return s
+
+
+def cloud_shadow(seed, w=110, h=56):
+    """A blobby drifting cloud shadow."""
+    rnd = random.Random(seed)
+    s = _layer(w, h, 45)
+    for _ in range(7):
+        rw, rh = rnd.randrange(30, 56), rnd.randrange(18, 30)
+        pygame.draw.ellipse(s, SHADOW, (rnd.randrange(0, w - rw), rnd.randrange(0, h - rh), rw, rh))
+    return s
+
+
+def glow(surf, center, radius, color, intensity=1.0):
+    """Additive stepped halo, brightest in the middle."""
+    g = pygame.Surface((radius * 2, radius * 2))
+    rings = 4
+    for i in range(rings):
+        k = intensity * (i + 1) / rings * 0.22
+        rr = radius - i * radius // rings
+        pygame.draw.circle(g, [int(v * k) for v in color], (radius, radius), rr)
+    surf.blit(g, (center[0] - radius, center[1] - radius), special_flags=pygame.BLEND_RGB_ADD)
+
+
+def blob_shadow(w, h, alpha=110):
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    pygame.draw.ellipse(s, (*SHADOW, alpha), (0, 0, w, h))
+    return s
