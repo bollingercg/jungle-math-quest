@@ -9,6 +9,8 @@ _sounds = {}
 _animals = {}
 _last_animal = None
 _ambient = None          # reserved channel so animal calls never cut off game sounds
+_rain_ch = None          # reserved channel for the looping rain
+_weather = {}
 animals_on = True
 
 NOTES = {"C4": 262, "E4": 330, "G4": 392, "A4": 440, "C5": 523, "D5": 587, "E5": 659,
@@ -35,12 +37,16 @@ def init():
             _sounds[name] = _build(seq, rate, channels)
         for name, make in ANIMALS.items():
             _animals[name] = _pack(make(rate), channels)
-        global _ambient
-        pygame.mixer.set_reserved(1)
+        _weather["rain"] = _pack(_rain_loop(rate), channels, 0.12)
+        _weather["thunder"] = _pack(_thunder(rate), channels, 0.5)
+        global _ambient, _rain_ch
+        pygame.mixer.set_reserved(2)
         _ambient = pygame.mixer.Channel(0)
+        _rain_ch = pygame.mixer.Channel(1)
     except pygame.error:
         _sounds.clear()  # no audio device: play silently
         _animals.clear()
+        _weather.clear()
 
 
 def _build(seq, rate, channels, volume=0.22):
@@ -203,8 +209,57 @@ def animal(name=None, volume=1.0, pool=None):
 
 
 def toggle_animals():
+    """Turn the background sounds (animals, rain and thunder) on or off."""
     global animals_on
     animals_on = not animals_on
     if not animals_on and _ambient:
         _ambient.stop()
+        _rain_ch.stop()
     return animals_on
+
+
+# ---------------------------------------------------------------- weather
+def _rain_loop(rate, dur=2.0):
+    """Hissing pink-ish noise with the odd louder patter; loops seamlessly."""
+    out, lo = [], 0.0
+    for _ in range(int(rate * dur)):
+        w = random.uniform(-1, 1)
+        lo = lo * 0.6 + w * 0.4          # soften the hiss a little
+        v = lo * 0.7 + (random.uniform(-1, 1) if random.random() < 0.002 else 0)
+        out.append(max(-1.0, min(1.0, v)))
+    return out
+
+
+def _thunder(rate, dur=2.2):
+    """A deep rumble: heavily smoothed noise with a crack up front."""
+    out, lo, lo2 = [], 0.0, 0.0
+    n = int(rate * dur)
+    for i in range(n):
+        t = i / n
+        lo = lo * 0.985 + random.uniform(-1, 1) * 0.15
+        lo2 = lo2 * 0.9 + lo * 0.1
+        env = min(1.0, t * 40) * (1 - t) ** 1.6 * (0.7 + 0.3 * math.sin(t * 23))
+        crack = random.uniform(-1, 1) * max(0.0, 1 - t * 12) * 0.5
+        out.append(max(-1.0, min(1.0, (lo2 * 6 + crack) * env)))
+    return out
+
+
+def rain(level):
+    """Keep the rain loop playing at a volume matching how hard it's raining."""
+    snd = _weather.get("rain")
+    if not snd:
+        return
+    if not animals_on or level < 0.02:
+        if _rain_ch.get_busy():
+            _rain_ch.stop()
+        return
+    if not _rain_ch.get_busy():
+        _rain_ch.play(snd, loops=-1)
+    _rain_ch.set_volume(level)
+
+
+def thunder(volume=1.0):
+    snd = _weather.get("thunder")
+    if snd and animals_on:
+        snd.set_volume(volume)
+        snd.play()

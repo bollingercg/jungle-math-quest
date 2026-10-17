@@ -5,7 +5,9 @@ X marks, and answer math questions (division, perimeter, area, radius &
 diameter, inches/feet/yards, times-as-many & equations) to unearth 12 relics.
 Find them all to open the Lost Temple (or the Old Hollow Manor)!
 """
+import json
 import math
+import os
 import random
 import sys
 
@@ -14,6 +16,7 @@ import pygame
 import art
 import autumn
 import diagrams
+import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
 from questions import CHALLENGE_TOPIC, TOPIC_INFO, make_questions
@@ -28,6 +31,10 @@ FINAL_QUESTIONS = 5
 
 VIEW_H = LH - MAP_Y        # low-res height of the scrolling map view
 CHEST_STARS = 2
+MINI_TILE = 14             # hi-res pixels per tile on the treasure map overlay
+MINI_ALPHA = 200           # treasure map opacity (0-255)
+
+SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
 
 INK = C["ink"]
 WHITE = (255, 255, 255)
@@ -135,6 +142,28 @@ class Particles:
             pygame.draw.rect(low, col, (int(x), int(y), 2, 2))
 
 
+# ------------------------------------------------------------------ saves
+def read_saves():
+    """Saved games, one per world key ({} if there's no save file yet)."""
+    try:
+        with open(SAVE_FILE) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_saves(data):
+    tmp = SAVE_FILE + ".tmp"   # write then swap, so a crash can't leave half a save
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, SAVE_FILE)
+    except OSError:
+        return False
+    return True
+
+
 # --------------------------------------------------------------- challenge
 class Challenge:
     def __init__(self, topic, level, n, site=None):
@@ -182,6 +211,8 @@ class Game:
         self.scene = "title"
         self.buttons = []
         self._world_assets = {}
+        self.saves = read_saves()
+        self.saved_flash = 0.0         # seconds left to show "Game saved!"
         self.set_world(0)
 
     def set_world(self, i):
@@ -219,6 +250,8 @@ class Game:
         self.site_stars = {}
         self.groves_found = set()
         self.chests_open = set()
+        self.has_map = False
+        self.map_open = False
         self.canopy_fade = {gid: 1.0 for gid in w.groves}   # 1 = leaves fully covering
         self.stars = 0
         self.answered = 0
@@ -243,6 +276,7 @@ class Game:
         self.critters = [[random.uniform(0, LW), random.uniform(MAP_Y, LH), random.uniform(0, 6),
                           random.choice(colors)] for _ in range(n)]
         self.bats = []                 # [x, y, speed, phase] flying across the autumn sky
+        self.sky = sky.Sky((0, MAP_Y, LW, VIEW_H), w.weather)
         self.next_bats = 4.0
         self.build_map()
 
@@ -260,6 +294,69 @@ class Game:
             return CHALLENGE_TOPIC
         return self.w.relics[self.w.site_relic[pos]][2]
 
+    @property
+    def has_progress(self):
+        return bool(self.stars or any(self.found) or any(self.challenge_found)
+                    or self.groves_found or self.chests_open)
+
+    def save_game(self):
+        """Remember this world's progress so the player can CONTINUE later."""
+        self.saves[self.w.key] = dict(
+            level=self.level,
+            found=self.found,
+            challenge_found=self.challenge_found,
+            site_stars=[[r, c, n] for (r, c), n in self.site_stars.items()],
+            groves=sorted(self.groves_found),
+            chests=sorted(list(p) for p in self.chests_open),
+            has_map=self.has_map,
+            stars=self.stars,
+            answered=self.answered,
+            right_first=self.right_first,
+            pos=[self.px, self.py],
+            facing=self.facing,
+        )
+        if write_saves(self.saves):
+            self.saved_flash = 2.0
+
+    def autosave(self):
+        """Save on the way out, unless this is a brand-new game that hasn't
+        done anything yet (so it can't wipe out an older save)."""
+        if self.scene in ("map", "challenge", "relic") and self.has_progress:
+            self.save_game()
+
+    def delete_save(self):
+        if self.saves.pop(self.w.key, None) is not None:
+            write_saves(self.saves)
+
+    def load_game(self):
+        """Pick up this world's saved game. Returns False if the save is unusable."""
+        w, d = self.w, self.saves.get(self.w.key)
+        try:
+            self.level = d["level"] if d["level"] in (1, 2) else 1
+            self.reset()
+            found, challenge_found = [bool(v) for v in d["found"]], [bool(v) for v in d["challenge_found"]]
+            px, py = d["pos"]
+            if (len(found) != len(w.relics) or len(challenge_found) != len(w.challenge_relics)
+                    or w.map[py][px] in w.solid):
+                raise ValueError("save doesn't match this world")
+            self.found, self.challenge_found = found, challenge_found
+            self.site_stars = {(r, c): n for r, c, n in d["site_stars"]}
+            self.groves_found = set(d["groves"]) & set(w.groves)
+            self.chests_open = {tuple(p) for p in d["chests"]}
+            self.has_map = bool(d["has_map"])
+            self.stars, self.answered, self.right_first = d["stars"], d["answered"], d["right_first"]
+            self.px, self.py = px, py
+            self.pos = [px * TILE, py * TILE]
+            self.facing = -1 if d.get("facing") == -1 else 1
+        except (KeyError, TypeError, ValueError, IndexError):
+            self.reset()
+            return False
+        self.build_map()
+        left = len(w.relics) - sum(self.found)
+        self.say(f"Welcome back, explorer! {left} relic{'s' if left != 1 else ''} left to find."
+                 + (" Press M for your treasure map." if self.has_map else ""), 5)
+        return True
+
     def build_map(self):
         w, A = self.w, self.w.art
         s = pygame.Surface((w.width, w.height))
@@ -275,30 +372,61 @@ class Game:
                     tile = A.map_tile(ch, r, c, w.map, seed)
                 s.blit(tile, (c * TILE, r * TILE))
         self.map_surf = s
+        # treasure map: one blocky pixel per tile, inked in parchment-map colors
+        mini = pygame.transform.smoothscale(s, (w.cols, w.rows))
+        for r, row in enumerate(w.map):
+            for c, ch in enumerate(row):
+                avg = pygame.Color(mini.get_at((c, r)))
+                if ch in ":=":
+                    col = (200, 145, 80)
+                elif ch == "~":
+                    col = avg.lerp((60, 130, 235), 0.7)
+                elif ch in w.walls:
+                    col = (115, 105, 125)
+                elif ch in w.solid:
+                    col = avg.lerp((30, 40, 30), 0.45)
+                else:
+                    col = avg.lerp((245, 230, 185), 0.6)
+                mini.set_at((c, r), col)
+        self.mini_map = pygame.transform.scale_by(mini, MINI_TILE)
 
     # ------------------------------------------------------------ loop
     def run(self):
         while True:
             dt = self.clock.tick(60) / 1000
             self.t += dt
+            self.saved_flash = max(0.0, self.saved_flash - dt)
             for e in pygame.event.get():
                 if e.type == pygame.QUIT:
+                    self.autosave()
                     pygame.quit()
                     sys.exit()
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
                     pygame.display.toggle_fullscreen()
                     continue
-                if e.type == pygame.KEYDOWN and e.key == pygame.K_m:
+                if e.type == pygame.KEYDOWN and e.key == pygame.K_m and self.scene == "map":
+                    self.toggle_treasure_map()
+                    continue
+                if e.type == pygame.KEYDOWN and e.key == pygame.K_s:
                     on = sound.toggle_animals()
                     if self.scene == "map":
                         self.say(f"{self.w.animal_label} {'ON!' if on else 'OFF.'}", 2)
                     continue
                 getattr(self, f"event_{self.scene}")(e)
             getattr(self, f"update_{self.scene}", lambda dt: None)(dt)
+            if self.scene != "map":
+                sound.rain(0)
             self.update_animals(dt)
             self.particles.update()
             self.draw()
             pygame.display.flip()
+
+    def toggle_treasure_map(self):
+        if self.has_map:
+            self.map_open = not self.map_open
+            sound.play("click")
+        elif self.bubble_time < 0.5:
+            self.say("You don't have a map yet... maybe one is tucked inside a treasure chest!", 3)
 
     def update_animals(self, dt):
         """Every so often a critter calls out from the woods."""
@@ -341,11 +469,13 @@ class Game:
             action = 1
         if e.type == pygame.KEYDOWN and e.key in (pygame.K_2, pygame.K_KP2):
             action = 2
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_c and self.w.key in self.saves:
+            action = "continue"
         if e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_q):
             action = "quit"
-        if e.type == pygame.KEYDOWN and e.key in (pygame.K_LEFT, pygame.K_a):
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_LEFT:
             action = "prev"
-        if e.type == pygame.KEYDOWN and e.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_TAB):
+        if e.type == pygame.KEYDOWN and e.key in (pygame.K_RIGHT, pygame.K_TAB):
             action = "next"
         if action in ("prev", "next"):
             sound.play("click")
@@ -354,6 +484,13 @@ class Game:
         if action == "quit":
             pygame.quit()
             sys.exit()
+        if action == "continue":
+            sound.play("dig")
+            if self.load_game():
+                self.scene = "map"
+            else:
+                self.delete_save()
+                sound.play("bump")
         if action in (1, 2):
             sound.play("dig")
             self.level = action
@@ -386,23 +523,42 @@ class Game:
         draw_text(self.screen, w.tagline, 28, (110, 60, 20), (W // 2, 190), "center")
 
         chunky_box(self.screen, (372, 228, 536, 382), (40, 30, 80), b=4)
-        draw_text(self.screen, "Choose your rank:", 38, WHITE, (W // 2, 258), "center")
-        self.button((412, 286, 456, 76), "1  -  EXPLORER  (easier)", (40, 235, 140), 1, 36)
-        self.button((412, 378, 456, 76), "2  -  EXPERT  (harder)", (255, 150, 30), 2, 36)
-        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: M", 26,
+        save = self.saves.get(w.key)
+        if save:
+            relics = sum(bool(v) for v in save.get("found", []))
+            rank = "Expert" if save.get("level") == 2 else "Explorer"
+            self.button((412, 244, 456, 64), f"C  -  CONTINUE  ({rank}, {relics}/{len(w.relics)} relics)",
+                        (120, 210, 255), "continue", 30)
+            draw_text(self.screen, "or start a new game:", 30, WHITE, (W // 2, 334), "center")
+            self.button((412, 352, 456, 60), "1  -  EXPLORER  (easier)", (40, 235, 140), 1, 34)
+            self.button((412, 424, 456, 60), "2  -  EXPERT  (harder)", (255, 150, 30), 2, 34)
+            self.button((462, 500, 356, 56), "QUIT  (Esc)", (200, 190, 220), "quit", 32)
+        else:
+            draw_text(self.screen, "Choose your rank:", 38, WHITE, (W // 2, 258), "center")
+            self.button((412, 286, 456, 76), "1  -  EXPLORER  (easier)", (40, 235, 140), 1, 36)
+            self.button((412, 378, 456, 76), "2  -  EXPERT  (harder)", (255, 150, 30), 2, 36)
+            self.button((462, 470, 356, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 34)
+        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S", 26,
                   (200, 220, 255), (W // 2, 580), "center")
-        self.button((462, 470, 356, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 34)
         draw_text(self.screen, "Division  *  Perimeter  *  Area  *  Radius  *  Measurement Units  *  Equations",
                   28, WHITE, (W // 2, 650), "center", shadow=INK)
 
     # ------------------------------------------------------------- map
     def event_map(self, e):
         if e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
+            self.autosave()
             self.scene = "title"
+        elif e.type == pygame.KEYDOWN and e.key == pygame.K_w:
+            self.sky.next_weather()
+            sound.play("click")
+        elif e.type == pygame.KEYDOWN and e.key == pygame.K_t:
+            self.sky.skip_time()
+            sound.play("click")
 
     def update_map(self, dt):
         self.bubble_time -= dt
         self.update_critters(dt)
+        self.sky.update(dt, tuple(int(v) for v in self.camera_target()))
 
         # leaves part while the explorer is underneath, then close up again
         inside = self.grove_here()
@@ -425,8 +581,8 @@ class Game:
             return
 
         keys = pygame.key.get_pressed()
-        dx = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
-        dy = (keys[pygame.K_DOWN] or keys[pygame.K_s]) - (keys[pygame.K_UP] or keys[pygame.K_w])
+        dx = keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]
+        dy = keys[pygame.K_DOWN] - keys[pygame.K_UP]
         if dx:
             dy = 0
         if not (dx or dy):
@@ -482,6 +638,11 @@ class Game:
         y = min(max(self.pos[1] + TILE / 2 - VIEW_H / 2, 0), self.w.height - VIEW_H)
         return [x, y]
 
+    def under_leaves(self, r, c):
+        """True if (r, c) is hidden under grove leaves that haven't parted."""
+        gid = self.w.canopy[r][c]
+        return gid != "." and self.canopy_fade[gid] > 0.5
+
     def grove_here(self):
         """Grove id of the tile the explorer is (mostly) standing on, if any."""
         return self.w.grove_at.get((round(self.pos[1] / TILE), round(self.pos[0] / TILE)))
@@ -494,7 +655,9 @@ class Game:
         here = (self.py, self.px)
         ch = w.map[self.py][self.px]
         grove = w.grove_at.get(here)
+        progressed = False
         if grove and grove not in self.groves_found:
+            progressed = True
             self.groves_found.add(grove)
             n = len(self.groves_found)
             sound.play("correct")
@@ -505,11 +668,17 @@ class Game:
             else:
                 self.say(f"{w.secret_found} That's {n} of {len(w.groves)}.", 3.5)
         if ch == "$" and here not in self.chests_open:
+            progressed = True
             self.chests_open.add(here)
             self.stars += CHEST_STARS
             sound.play("relic")
             self.burst_at_player(60)
-            self.say(f"{w.chest_found} You earned {CHEST_STARS} bonus stars!", 4)
+            if here == w.map_chest:
+                self.has_map = True
+                self.say(f"{w.chest_found} You earned {CHEST_STARS} bonus stars AND a TREASURE MAP! "
+                         "Press M to look at it, and M again to put it away.", 7)
+            else:
+                self.say(f"{w.chest_found} You earned {CHEST_STARS} bonus stars!", 4)
         elif ch in "D!" and not self.site_done(here):
             sound.play("dig")
             self.challenge = Challenge(self.site_topic(here), self.level, QUESTIONS_PER_SITE, site=here)
@@ -518,6 +687,8 @@ class Game:
             sound.play("dig")
             self.challenge = Challenge(None, self.level, FINAL_QUESTIONS)
             self.scene = "challenge"
+        if progressed:
+            self.save_game()
 
     def burst_at_player(self, n, colors=None):
         cx, cy = self.camera_target()
@@ -547,8 +718,19 @@ class Game:
                 low.blit(A.chest_tile((r, c) in self.chests_open, r * 7 + c), (x, y))
         for layer in self.shading:
             low.blit(layer, (ox, oy))
+        lights = []                       # (center, radius, color) that shine brighter after dark
         for r, c, ch in visible:
             x, y = c * TILE + ox, r * TILE + oy
+            if self.under_leaves(r, c):
+                pass
+            elif ch == "G":
+                lights.append(((x + 8, y + 9), 30, GOLD if self.gate_open else (255, 200, 120)))
+            elif ch in "D!" and not self.site_done((r, c)):
+                lights.append(((x + 8, y + 9), 18, TOPIC_COLOR[self.site_topic((r, c))]))
+            elif ch == "$" and (r, c) not in self.chests_open:
+                lights.append(((x + 8, y + 9), 16, GOLD))
+            elif ch in w.glows:
+                lights.append(((x + 8, y + 10), 30, w.glows[ch]))
             if ch == "G" and self.gate_open:
                 pulse = 0.8 + 0.2 * math.sin(self.t * 6)
                 art.glow(low, (x + 8, y + 9), 22, GOLD, pulse)
@@ -590,18 +772,94 @@ class Game:
                 if phase < 0.6:
                     art.sparkle(low, gx + ox + iw // 2, gy + oy + ih // 2, phase * 5, PAL["Y"])
         self.draw_critters(low)
-        for k, cloud in enumerate(self.clouds):  # cloud shadows drift across the map
+        clouds = self.sky.levels["clouds"]
+        for k, cloud in enumerate(self.clouds * 3):  # cloud shadows drift across the map
+            extra = k >= len(self.clouds)            # cloudy weather brings two more sets
+            if extra and clouds < 0.01:
+                break
             cw, ch_ = cloud.get_size()
             span = w.width + cw
-            wx = (self.t * (6 + 2 * (k % 3)) + k * span / len(self.clouds)) % span - cw
-            wy = (k * 83 + 10) % (w.height - ch_ // 2) - ch_ // 3
+            wx = (self.t * (6 + 2 * (k % 3)) + k * span / (len(self.clouds) * (3 if extra else 1))) % span - cw
+            wy = (k * 83 + 10 + (k // len(self.clouds)) * 41) % (w.height - ch_ // 2) - ch_ // 3
+            cloud.set_alpha(int(45 * clouds) if extra else 45)
             low.blit(cloud, (int(wx) + ox, int(wy) + oy))
+        for cloud in self.clouds:
+            cloud.set_alpha(45)
+
+        # weather and the time of day (looks only: the explorer isn't slowed down by any of it)
+        self.sky.draw_ground(low, cx)
+        self.sky.draw_light(low)
+        night = self.sky.darkness
+        if night > 0.05:
+            for center, radius, color in lights:
+                art.glow(low, center, radius, color, night * 0.9)
+            lantern = (int(self.pos[0]) + ox + 8, int(self.pos[1]) + oy + 6)
+            art.glow(low, lantern, 26, (255, 210, 140), night * 0.8)  # the explorer's lantern
+        self.sky.draw_air(low)
         low.blit(self.vignette, (0, MAP_Y))
         low.set_clip(None)
         self.blit_low()
         self.draw_hud()
+        draw_text(self.screen, self.sky.label, 26, WHITE, (16, H - 12), "bottomleft", shadow=INK)
+        if self.saved_flash > 0:
+            draw_text(self.screen, "Game saved!", 30, WHITE, (W - 20, H - 16), "bottomright", shadow=INK)
+        if self.map_open:
+            self.draw_treasure_map()
         if self.bubble_time > 0:
             self.draw_map_bubble(self.bubble)
+
+    def draw_treasure_map(self):
+        """Semi-transparent overview of the whole world, marking every relic still buried."""
+        w, T = self.w, MINI_TILE
+        mw, mh = self.mini_map.get_size()
+        pad, head, foot = 16, 44, 34
+        overlay = pygame.Surface((mw + 2 * pad, mh + head + foot + pad), pygame.SRCALPHA)
+        chunky_box(overlay, overlay.get_rect(), (240, 215, 160), border=(110, 60, 20), b=6)
+        mx, my = pad, head
+        overlay.blit(self.mini_map, (mx, my))
+        pygame.draw.rect(overlay, (110, 60, 20), (mx - 2, my - 2, mw + 4, mh + 4), 2)
+
+        def center(r, c):
+            return mx + c * T + T // 2, my + r * T + T // 2
+
+        pulse = int(self.t * 3) % 2
+        for (r, c), _ in list(w.site_relic.items()) + list(w.challenge_sites.items()):
+            if self.site_done((r, c)):
+                continue
+            x, y = center(r, c)
+            k = 7 + pulse
+            for width, col in ((8, INK), (4, TOPIC_COLOR[self.site_topic((r, c))])):
+                pygame.draw.line(overlay, col, (x - k, y - k), (x + k, y + k), width)
+                pygame.draw.line(overlay, col, (x - k, y + k), (x + k, y - k), width)
+            if (r, c) in w.challenge_sites:
+                overlay.blit(self.star, self.star.get_rect(center=(x + 9, y - 9)))
+        for r, row in enumerate(w.map):
+            for c, ch in enumerate(row):
+                x, y = center(r, c)
+                if ch == "$" and (r, c) not in self.chests_open:
+                    pygame.draw.rect(overlay, INK, (x - 5, y - 4, 10, 9))
+                    pygame.draw.rect(overlay, GOLD, (x - 3, y - 2, 6, 5))
+                elif ch == "G":
+                    pygame.draw.rect(overlay, GOLD if self.gate_open else INK, (x - T, y - T, 2 * T, 2 * T), 3)
+        # you are here: the explorer, blinking
+        if int(self.t * 4) % 4:
+            x = mx + self.pos[0] / TILE * T + T // 2
+            y = my + self.pos[1] / TILE * T + T // 2
+            pygame.draw.circle(overlay, INK, (x, y), 9)
+            pygame.draw.circle(overlay, WHITE, (x, y), 7)
+            pygame.draw.circle(overlay, PAL["R"], (x, y), 5)
+
+        left = len(w.relics) - sum(self.found)
+        bonus = len(w.challenge_relics) - sum(self.challenge_found)
+        title = f"TREASURE MAP  -  {left} relic{'s' if left != 1 else ''} left"
+        if bonus:
+            title += f"  +  {bonus} challenge relic{'s' if bonus != 1 else ''}"
+        draw_text(overlay, title, 34, INK, (overlay.get_width() // 2, head // 2 + 4), "center")
+        draw_text(overlay, "X = dig site     Gold box = treasure     Red dot = you     M = close map", 24,
+                  (110, 60, 20), (overlay.get_width() // 2, my + mh + foot // 2 + 2), "center")
+        overlay.set_alpha(MINI_ALPHA)
+        view_mid = (MAP_Y * SCALE + H) // 2
+        self.screen.blit(overlay, overlay.get_rect(center=(W // 2, view_mid)))
 
     def draw_critters(self, low):
         if self.w.critters == "leaves":
@@ -652,7 +910,8 @@ class Game:
         s.blit(pygame.transform.scale_by(self.grove_icon, 3), (1026, 46))
         draw_text(s, f"{len(self.groves_found)}/{len(self.w.groves)}", 34, self.w.grove_color, (1064, 48))
         draw_text(s, "EXPERT" if self.level == 2 else "EXPLORER", 24, (200, 220, 255), (W - 16, 6), "topright")
-        draw_text(s, "Esc: menu", 20, (150, 140, 200), (W - 16, 62), "topright")
+        draw_text(s, "M: map   Esc: menu" if self.has_map else "Esc: menu", 20, (150, 140, 200),
+                  (W - 16, 62), "topright")
         for i, img in enumerate(self.challenge_imgs):  # bonus Challenge Relic slots
             box = pygame.Rect(W - 94 + i * 40, 26, 36, 34)
             chunky_box(s, box, (70, 55, 120) if self.challenge_found[i] else (25, 20, 45),
@@ -718,10 +977,12 @@ class Game:
                 self.relic_shown = ("relic", idx)
             self.build_map()
             self.scene = "relic"
+            self.save_game()
             sound.play("relic")
             self.particles.burst(160, 80, 120, speed=3.5)
         else:
             self.scene = "victory"
+            self.delete_save()   # quest complete: the next game starts fresh
             sound.play("gate")
             self.particles.burst(160, 70, 200, speed=4)
 

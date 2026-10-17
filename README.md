@@ -11,12 +11,38 @@ ancient relics. Find them all to open the Lost Temple for the final challenge!
 (First run creates a virtualenv and installs `pygame-ce`.)
 
 - **Left / Right** (title screen) – pick a world
-- **Arrow keys / WASD** – walk
+- **Arrow keys** – walk
 - **Number keys + Enter** (or click the keypad) – answer
 - **H** – ask Professor Tuki for a hint
 - **Esc** – leave a dig site / back to menu / quit (from the title screen)
 - **F11** – fullscreen
-- **M** – turn the animal sounds on/off
+- **M** – show / hide the treasure map (once you've found it)
+- **S** – turn the background sounds (animals, rain, thunder) on/off
+- **W** – change the weather
+- **T** – skip ahead to the next time of day
+
+## Weather and day / night
+
+The sun rises and sets as you play: a full day and night takes 6 minutes,
+with orange sunsets, dark blue nights (dig sites, chests, jack-o'-lanterns
+and your lantern glow brighter, and fireflies come out) and pink dawns.
+Every minute or two the weather drifts to something new: clear, cloudy,
+overcast, fog, rain, or a thunderstorm with lightning and thunder. Autumn
+Hollow sometimes gets an early snow; the jungle never does. It's just for
+looks: weather and nighttime never slow you down or change the game. The
+corner of the screen shows the time of day and weather, and **W** / **T**
+let you flip through them yourself.
+
+## Saving
+
+Your progress saves automatically every time you dig up a relic, open a
+treasure chest or find a secret grove, and again when you go back to the menu
+or close the window. Next time, pick the same world and press **C** (or click
+**CONTINUE**) to pick up where you left off: relics, stars, the treasure map
+and where you were standing. Each world keeps its own save. Saves live in
+`save.json` next to the game. Winning a world clears its save so the next game
+starts fresh, and starting a new game over an old save only replaces it once
+the new game has made some progress.
 
 ## Worlds
 
@@ -41,6 +67,15 @@ chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
 leaves part so you can see. Watch for a golden glint through the leaves of a
 grove you haven't found yet. The leaf counter in the top bar tracks how many
 you've found.
+
+## Treasure map
+
+One of the treasure chests hidden in each world's groves holds a **treasure
+map**. Once you have it, press **M** to lay a see-through map of the
+whole world over the screen, and **M** again to put it away. It marks every
+dig site still waiting to be dug (colored X's, with a star on Challenge Relic
+sites), unopened treasure, the goal door, and a blinking red dot for you. You
+can keep walking while it's open.
 
 ## What it teaches
 
@@ -76,6 +111,7 @@ answers right on the first try.
 ## Files
 
 - `game.py` – game loop, map, challenge, and celebration screens
+- `sky.py` – weather and the day / night cycle
 - `worlds.py` – the overworld maps (jungle and Autumn Hollow), their relics and flavor text
 - `questions.py` – question generators (easy to tweak number ranges here)
 - `diagrams.py` – pixel diagrams for each question type

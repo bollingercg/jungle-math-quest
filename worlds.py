@@ -34,6 +34,7 @@ class World:
         # walkable tile -> grove id, for every tile hidden under canopy
         self.grove_at = {(r, c): ch for r, row in enumerate(self.canopy) for c, ch in enumerate(row)
                          if ch != "." and self.map[r][c] not in self.solid}
+        assert self.map[self.map_chest[0]][self.map_chest[1]] == "$", self.key
         self.start = next((row.index("S"), r) for r, row in enumerate(self.map) if "S" in row)
         self.width, self.height = self.cols * TILE, self.rows * TILE
 
@@ -115,6 +116,7 @@ JUNGLE = World(
     },
     solid=set("T~#G"),
     challenge_sites={(2, 22): 0, (22, 44): 1},  # bonus remainder sites -> challenge_relics
+    map_chest=(10, 11),  # the treasure chest holding the treasure map
     relics=art.RELICS,
     challenge_relics=art.CHALLENGE_RELICS,
     relic_rows=art.RELIC_ROWS,
@@ -135,6 +137,7 @@ JUNGLE = World(
     grove_icon=JUNGLE_LEAF,
     grove_color=(140, 252, 105),
     critters="butterflies",
+    weather=("clear", "clear", "cloudy", "overcast", "rain", "rain", "storm", "fog"),  # repeats = more often
     animals=("frog", "monkey", "parrot", "songbird", "toucan", "elephant"),
     animal_label="Jungle animal sounds",
 )
@@ -216,6 +219,7 @@ AUTUMN = World(
     },
     solid=set("T~#GZPJHFC"),
     challenge_sites={(2, 27): 0, (27, 43): 1},
+    map_chest=(25, 30),
     relics=autumn.RELICS,
     challenge_relics=autumn.CHALLENGE_RELICS,
     relic_rows=autumn.RELIC_ROWS,
@@ -236,6 +240,7 @@ AUTUMN = World(
     grove_icon=autumn.MAPLE,
     grove_color=(255, 170, 60),
     critters="leaves",
+    weather=("clear", "cloudy", "cloudy", "overcast", "rain", "storm", "fog", "fog", "snow"),
     animals=("owl", "crow", "cricket", "wolf", "ghost", "cat"),
     animal_label="Spooky forest sounds",
 )
