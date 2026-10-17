@@ -10,11 +10,37 @@ ancient relics. Find them all to open the Lost Temple for the final challenge!
 
 (First run creates a virtualenv and installs `pygame-ce`.)
 
+- **Left / Right** (title screen) – pick a world
 - **Arrow keys / WASD** – walk
 - **Number keys + Enter** (or click the keypad) – answer
 - **H** – ask Professor Tuki for a hint
 - **Esc** – leave a dig site / back to menu / quit (from the title screen)
 - **F11** – fullscreen
+- **M** – turn the animal sounds on/off
+
+## Worlds
+
+Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
+
+- **The Jungle** – the original: rivers, ruins and the Lost Temple, with
+  Professor Tuki the toucan.
+- **Autumn Hollow** – an October version with a hint of Halloween. Wander a
+  corn maze, pumpkin patches lit by flickering jack-o'-lanterns, a hay-bale
+  farm with a scarecrow, and a leaf-strewn creek, while fall leaves drift
+  down and bats flap past. Professor Hoot (an owl in a witch's hat) guides you
+  to 12 autumn relics (candy corn, a witch's broomstick, a bubbling
+  cauldron...) that unlock the Old Hollow Manor, where a friendly ghost
+  floats about. Owls, crows, crickets and a far-off wolf call from the woods.
+  The hidden hollows hold trick-or-treat pails full of candy.
+
+## Secret groves
+
+The jungle is much bigger than one screen, and the view scrolls with you.
+Big clumps of leafy canopy hide 8 secret groves: trails, dig sites and treasure
+chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
+leaves part so you can see. Watch for a golden glint through the leaves of a
+grove you haven't found yet. The leaf counter in the top bar tracks how many
+you've found.
 
 ## What it teaches
 
@@ -22,14 +48,24 @@ Each colored X is a different topic (3 questions per dig site):
 
 | Color  | Topic | Examples |
 |--------|-------|----------|
-| Yellow | Division | facts, sharing into equal groups, missing factors, remainders* , 2-digit ÷ 1-digit* |
+| Yellow | Division | facts, sharing into equal groups, missing factors, 2-digit ÷ 1-digit by breaking apart (72 ÷ 6), 3-digit ÷ 1-digit by place value (516 ÷ 3)*, 4-digit ÷ 1-digit near a round number (2,360 ÷ 8)*. Always comes out even. |
 | Red    | Perimeter | rectangles, squares, triangles, missing side*, regular polygons* |
 | Blue   | Area | counting grid squares, length × width, missing side (area ÷ length), two-part frame problem (perimeter → width → area) |
 | Purple | Radius & Diameter | radius ↔ diameter, wheels in a row, circle inside a square* |
-| Orange | Inches, Feet & Yards | ft↔in, yd↔ft, yd↔in*, mixed units like "3 ft 5 in"* |
+| Orange | Measurement Units | big ↔ small units for length (in, ft, yd, cm, m), time (min, hr, days*), weight (oz, lb, g, kg) and capacity (qt, gal); yd↔in*; mixed units like "3 ft 5 in" or "2 hr 15 min"*; story problems that convert and then divide ("a 6 ft ribbon cut into 8 in pieces"), as Part A + Part B for Explorers |
 | Pink   | Times As Many & Equations | "30 is 3 times as many as 10" with a tape model, "9 times as much" vs "9 more than" (two-part), find the unknown in x + 14 = 52, 4 × n = 28, w = 4 × 7, 52 - x = 38* |
 
+| Teal ★ | Remainder Challenge (bonus) | quotient + remainder (47 ÷ 5 = 9 R 2) as Part A + B, how many left over, cartons you can fill vs. cartons you need, leftover units (50 in = 4 ft 2 in, 135 min = 2 hr 15 min) |
+
 \* Expert rank only. Explorer rank uses smaller numbers and labels every side.
+
+## Challenge Relics
+
+Remainder problems only appear at the 2 bonus **Challenge Relic** dig sites in
+each world, marked with a teal X and a little gold star. They're optional
+(the temple / manor opens with the 12 regular relics), and the HUD tracks them
+in the two small slots at the top right. Many of the problems come from
+`division-unit-conversion-problems.md`.
 
 Two-part problems show up as Part A then Part B.
 
@@ -40,7 +76,12 @@ answers right on the first try.
 ## Files
 
 - `game.py` – game loop, map, challenge, and celebration screens
+- `worlds.py` – the overworld maps (jungle and Autumn Hollow), their relics and flavor text
 - `questions.py` – question generators (easy to tweak number ranges here)
 - `diagrams.py` – pixel diagrams for each question type
-- `art.py` – all sprites and tiles, drawn in code
-- `sound.py` – synthesized chiptune sound effects
+- `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
+- `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost
+- `sound.py` – synthesized chiptune sound effects and jungle animal calls
+  (monkey, frog, parrot, toucan, songbird, elephant) and autumn critters
+  (owl, crow, cricket, wolf, ghost, cat) that play every few seconds while you
+  explore

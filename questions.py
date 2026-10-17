@@ -19,14 +19,17 @@ class Question:
 
 
 TOPICS = ("division", "perimeter", "area", "radius", "units", "equations")
+# Bonus topic for the Challenge Relic dig sites (never in the final mixed challenge).
+CHALLENGE_TOPIC = "remainders"
 
 TOPIC_INFO = {
     "division": ("Division", "Division splits things into EQUAL groups. Think: what times the divisor makes the total?"),
     "perimeter": ("Perimeter", "Perimeter is the distance all the way AROUND a shape. Add up every side!"),
     "area": ("Area", "Area is how many squares cover the INSIDE of a shape. Length x width!"),
     "radius": ("Radius & Diameter", "Radius: center to edge. Diameter: all the way across. Diameter = 2 x radius!"),
-    "units": ("Inches, Feet & Yards", "12 inches = 1 foot.  3 feet = 1 yard.  36 inches = 1 yard. Big unit to small: MULTIPLY. Small to big: DIVIDE!"),
+    "units": ("Measurement Units", "Big unit to small unit: MULTIPLY. Small unit to big unit: DIVIDE! 1 ft = 12 in, 1 hr = 60 min, 1 lb = 16 oz, 1 gal = 4 qt."),
     "equations": ("Times As Many & Equations", "'Times as many' means MULTIPLY. 'More than' means ADD. A letter like x stands for the unknown number!"),
+    "remainders": ("Remainder Challenge", "Sometimes things don't split evenly! The REMAINDER is what's left over. It is always smaller than the number you divide by."),
 }
 
 ITEMS = ["gold coins", "jade beads", "arrowheads", "clay beads", "shiny gems",
@@ -44,59 +47,109 @@ def _sum_text(parts):
 
 
 # ---------------------------------------------------------------- division
+def _place_parts(n):
+    """Split n by place value: 172 -> [100, 70, 2] (zeros dropped)."""
+    parts, place = [], 1
+    while n:
+        if n % 10:
+            parts.append(n % 10 * place)
+        n, place = n // 10, place * 10
+    return parts[::-1]
+
+
+def _and_list(nums):
+    words = [f"{v:,}" for v in nums]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + (", and " if len(words) > 2 else " and ") + words[-1]
+
+
+def _split_hint(a, b, q):
+    """Break-apart hint: 516 ÷ 3 -> 'Split 516 into 300, 210, and 6.'"""
+    chunks = [b * p for p in _place_parts(q)]
+    if len(chunks) < 2:
+        return f"Think of a times fact: {b} × ? = {a:,}"
+    return (f"Split {a:,} into {_and_list(chunks)}. Divide each part by {b}, "
+            f"then add the answers!")
+
+
+def _split_explain(a, b, q):
+    parts = _place_parts(q)
+    if len(parts) < 2:
+        return f"{a:,} ÷ {b} = {q:,}, because {b} × {q:,} = {a:,}."
+    steps = ", ".join(f"{b * p:,} ÷ {b} = {p:,}" for p in parts)
+    return f"{steps}. Add them: {_sum_text(f'{p:,}' for p in parts)} = {q:,}. So {a:,} ÷ {b} = {q:,}."
+
+
+SHARE_STORIES = [  # (story with {a} {b}, unit word for the answer)
+    ("{a} explorers need to cross the river. Each raft carries {b} explorers. How many rafts do they need?", "rafts"),
+    ("The team packs {a} snacks into {b} equal bags for the hike. How many snacks go in each bag?", ""),
+    ("{b} friends share {a} stickers equally. How many stickers does each friend get?", ""),
+    ("A trail is {a} steps long. Markers are placed every {b} steps. How many markers are there?", ""),
+    ("{a} lanterns hang in {b} equal rows. How many lanterns are in each row?", ""),
+]
+
+
 def division(level, rng=random):
     if level == 1:
-        kind = rng.choice(["fact", "share", "share", "missing", "fact"])
+        kind = rng.choice(["fact", "fact", "share", "share", "missing", "break", "big"])
         b, q = rng.randint(2, 9), rng.randint(2, 10)
     else:
-        kind = rng.choice(["fact", "share", "big", "big", "left_over", "each_rem", "missing"])
+        kind = rng.choice(["fact", "share", "missing", "big", "split", "split", "near", "near", "story"])
         b, q = rng.randint(3, 12), rng.randint(3, 12)
     a = b * q
     item, group = rng.choice(ITEMS), rng.choice(GROUPS)
 
-    if kind == "big":
+    if kind in ("big", "break"):  # 2-digit ÷ 1-digit, like 72 ÷ 6
         b = rng.randint(2, 9)
-        q = rng.choice([n for n in range(11, 30) if n % 10])
+        q = rng.choice([n for n in range(11, 30 if level == 2 else 20) if b * n < 100])
         a = b * q
-        tens = (q // 10) * 10
+        if kind == "big":
+            story, _ = rng.choice(SHARE_STORIES)
+            prompt = story.format(a=a, b=b)
+        else:
+            prompt = "Crack the code on the stone tablet! Break the big number into friendly parts."
         return Question(
-            "division",
-            f"{a} explorers need to cross the river. Each raft carries {b} explorers. "
-            f"How many rafts do they need?",
-            q,
-            hint=f"Break {a} apart! {a} = {tens * b} + {a - tens * b}. "
-                 f"{tens * b} ÷ {b} = {tens} and {a - tens * b} ÷ {b} = {q - tens}. Now add them!",
-            explain=f"{a} ÷ {b} = {q}, because {b} × {q} = {a}.",
+            "division", prompt, q,
+            hint=_split_hint(a, b, q) if kind == "break" else f"How many groups of {b} make {a}? "
+                 + _split_hint(a, b, q),
+            explain=_split_explain(a, b, q),
             diagram={"kind": "tablet", "text": f"{a} ÷ {b} = ?"},
         )
 
-    if kind in ("left_over", "each_rem"):
-        b, q = rng.randint(3, 8), rng.randint(2, 9)
-        r = rng.randint(1, b - 1)
-        a = b * q + r
-        diagram = {"kind": "groups", "total": a, "groups": b, "each": q, "rem": r}
-        if a > 60:
-            diagram = {"kind": "tablet", "text": f"{a} ÷ {b} = ? R ?"}
-        common = (f"Find the biggest number of {b}s that fit in {a}: "
-                  f"{b} × {q} = {b * q}.")
-        if kind == "left_over":
-            return Question(
-                "division",
-                f"You found {a} {item}. You split them equally into {b} {group}. "
-                f"How many are LEFT OVER?",
-                r,
-                hint=common + f" Then {a} - {b * q} = ?",
-                explain=f"{a} ÷ {b} = {q} R {r}. That means {r} left over!",
-                diagram=diagram,
-            )
+    if kind in ("split", "story"):  # 3-digit ÷ 1-digit, like 248 ÷ 4 or 516 ÷ 3
+        b = rng.randint(2, 9)
+        q = rng.choice([n for n in range(21, 200) if 100 <= b * n <= 999 and n % 10])
+        a = b * q
+        if kind == "story":
+            story, _ = rng.choice(SHARE_STORIES)
+            prompt = story.format(a=a, b=b)
+        else:
+            prompt = "Crack the code on the stone tablet! Split the number into place-value parts."
+        return Question(
+            "division", prompt, q,
+            hint=_split_hint(a, b, q),
+            explain=_split_explain(a, b, q),
+            diagram={"kind": "tablet", "text": f"{a} ÷ {b} = ?"},
+        )
+
+    if kind == "near":  # 4-digit ÷ 1-digit near a round number, like 2,360 ÷ 8
+        b = rng.randint(3, 9)
+        rnd_q = rng.choice([100, 200, 300, 400, 500])
+        k = rng.randint(1, 9) * rng.choice([1, -1])
+        q = rnd_q + k
+        a = b * q
+        while a < 1000:  # keep it a 4-digit number
+            rnd_q, q, a = rnd_q + 100, q + 100, a + 100 * b
+        more = k > 0
         return Question(
             "division",
-            f"You found {a} {item}. You split them equally into {b} {group}. "
-            f"How many go in EACH one? (Some are left over!)",
+            "A huge number is carved on the stone tablet! Use a nearby round number to crack it.",
             q,
-            hint=common + f" Each gets {b} × ? ...",
-            explain=f"{a} ÷ {b} = {q} R {r}. Each gets {q}, with {r} left over.",
-            diagram=diagram,
+            hint=(f"{b} × {rnd_q} = {b * rnd_q:,}. Is {a:,} a little more or a little less? "
+                  f"How many more (or fewer) groups of {b} is that?"),
+            explain=(f"{b} × {rnd_q} = {b * rnd_q:,}. {a:,} is {abs(a - b * rnd_q)} "
+                     f"{'more' if more else 'less'}, which is {abs(k)} group{'s' if abs(k) != 1 else ''} of {b}. "
+                     f"{rnd_q} {'+' if more else '-'} {abs(k)} = {q}."),
+            diagram={"kind": "tablet", "text": f"{a:,} ÷ {b} = ?"},
         )
 
     small = a <= 60 and b <= 8 and q <= 12
@@ -108,7 +161,7 @@ def division(level, rng=random):
             "division",
             "Crack the secret code carved on the stone tablet!",
             q,
-            hint=f"Think of a times fact: {b} × ? = {a}",
+            hint=f"How many groups of {b} make {a}? Think of a times fact: {b} × ? = {a}",
             explain=explain,
             diagram={"kind": "tablet", "text": f"{a} ÷ {b} = ?"},
         )
@@ -131,6 +184,134 @@ def division(level, rng=random):
         explain=explain,
         diagram=groups if small else {"kind": "tablet", "text": f"{a} ÷ {b} = ?"},
     )
+
+
+# ----------------------------------------- remainders (Challenge Relics only)
+def _rem_diagram(a, b, q, r):
+    if a <= 60 and b <= 8 and q <= 12:
+        return {"kind": "groups", "total": a, "groups": b, "each": q, "rem": r}
+    return {"kind": "tablet", "text": f"{a:,} ÷ {b} = ? R ?"}
+
+
+def remainders(level, rng=random):
+    """Division that doesn't come out even. Many are two-part (Part A, Part B)."""
+    kinds = ["qr", "qr", "left_over", "each_rem", "cartons", "leftover_units"]
+    kind = rng.choice(kinds)
+    if level == 1:
+        b, q = rng.randint(3, 6), rng.randint(2, 12)
+    else:
+        b = rng.randint(3, 9)
+        q = rng.choice([rng.randint(11, 40), rng.randint(20, 99), rng.randint(100, 199)])
+    r = rng.randint(1, b - 1)
+    a = b * q + r
+    item, group = rng.choice(ITEMS), rng.choice(GROUPS)
+    diagram = _rem_diagram(a, b, q, r)
+    fit = f"{b} × {q} = {b * q:,}."
+    explain = f"{a:,} ÷ {b} = {q} R {r}, because {b} × {q} = {b * q:,} and {b * q:,} + {r} = {a:,}."
+
+    if kind == "qr":  # 47 ÷ 5 = 9 R2, typed as two parts
+        return [
+            Question(
+                "remainders",
+                f"Part A: Divide {a:,} by {b}. It won't come out even! "
+                f"What is the QUOTIENT (the whole number part)?",
+                q, "",
+                f"Find the biggest number of {b}s that fit in {a:,} without going over. "
+                + (f"Start with {b} × {q // 10 * 10} = {b * (q // 10 * 10):,}. How many more {b}s fit?"
+                   if q >= 10 else f"Count by {b}s, but don't go past {a}!"),
+                f"{fit} One more {b} would be {b * (q + 1):,}, too big! So the quotient is {q}.",
+                diagram,
+            ),
+            Question(
+                "remainders",
+                f"Part B: {a:,} ÷ {b} = {q} R ?  What is the REMAINDER?",
+                r, "",
+                f"{fit} How far is {b * q:,} from {a:,}?",
+                explain,
+                diagram,
+            ),
+        ]
+    if kind == "left_over":
+        return Question(
+            "remainders",
+            f"You found {a:,} {item}. You split them equally into {b} {group}. "
+            f"How many are LEFT OVER?",
+            r, "",
+            f"Find the biggest number of {b}s that fit in {a:,}: {fit} Then {a:,} - {b * q:,} = ?",
+            explain + f" That means {r} left over!",
+            diagram,
+        )
+    if kind == "each_rem":
+        return Question(
+            "remainders",
+            f"You found {a:,} {item}. You split them equally into {b} {group}. "
+            f"How many go in EACH one? (Some are left over!)",
+            q, "",
+            f"Find the biggest number of {b}s that fit in {a:,}: {b} × ? is close to {a:,} but not over.",
+            explain + f" Each gets {q}, with {r} left over.",
+            diagram,
+        )
+    if kind == "cartons":  # fill completely vs. need to hold them all
+        size = rng.choice([6, 8, 10, 12]) if level == 2 else rng.choice([4, 5, 6])
+        full = rng.randint(3, 9) if level == 1 else rng.randint(6, 15)
+        extra = rng.randint(1, size - 1)
+        eggs = size * full + extra
+        name = rng.choice(NAMES)
+        thing, box = rng.choice([("eggs", "cartons"), ("cupcakes", "boxes"), ("apples", "crates"),
+                                 ("crayons", "packs"), ("tennis balls", "cans")])
+        return [
+            Question(
+                "remainders",
+                f"Part A: {name} packs {eggs} {thing} into {box} that hold {size} each. "
+                f"How many {box} can {name} fill COMPLETELY?",
+                full, box,
+                f"{size} × {full} = {size * full}. Can another one be filled with the "
+                f"{extra} left over?",
+                f"{eggs} ÷ {size} = {full} R {extra}. Only {full} {box} are full.",
+                {"kind": "tablet", "text": f"{eggs} ÷ {size} = ? R ?"},
+            ),
+            Question(
+                "remainders",
+                f"Part B: How many {box} does {name} need to hold ALL {eggs} {thing}?",
+                full + 1, box,
+                f"{full} {box} hold {size * full} {thing}. The {extra} leftover {thing} need a box too!",
+                f"{eggs} ÷ {size} = {full} R {extra}. The {extra} extra need one more, so {full} + 1 = {full + 1}.",
+                {"kind": "tablet", "text": f"{eggs} ÷ {size} = ? R ?"},
+            ),
+        ]
+    # leftover units: 50 inches = 4 feet 2 inches, 135 minutes = 2 hours 15 minutes
+    big, small, f, story = rng.choice([
+        ("feet", "inches", 12, "A rope is {n} inches long."),
+        ("hours", "minutes", 60, "A movie is {n} minutes long."),
+        ("hours", "minutes", 60, "The hike takes {n} minutes."),
+        ("pounds", "ounces", 16, "A pumpkin weighs {n} ounces."),
+        ("yards", "feet", 3, "A banner is {n} feet long."),
+    ])
+    whole = rng.randint(2, 4) if level == 1 else rng.randint(3, 9)
+    extra = rng.randint(1, f - 1)
+    n = whole * f + extra
+    fact = {"inches": "12 inches = 1 foot", "minutes": "60 minutes = 1 hour",
+            "ounces": "16 ounces = 1 pound", "feet": "3 feet = 1 yard"}[small]
+    return [
+        Question(
+            "remainders",
+            f"Part A: {story.format(n=n)} That's ___ {big} ___ {small}. How many whole {big.upper()}?",
+            whole, big,
+            f"{fact}. Divide {n} by {f}: {f} × {whole} = {f * whole}.",
+            f"{n} ÷ {f} = {whole} R {extra}. That's {whole} whole {big}.",
+            {"kind": "units", "text": f"{n} {_ABBR[small]} = ? {_ABBR[big]} ? {_ABBR[small]}",
+             "fact": fact},
+        ),
+        Question(
+            "remainders",
+            f"Part B: {n} {small} = {whole} {big} and how many {small.upper()}?",
+            extra, small,
+            f"The remainder is the leftover {small}! {n} - {f * whole} = ?",
+            f"{n} ÷ {f} = {whole} R {extra}, so {n} {small} = {whole} {big} {extra} {small}.",
+            {"kind": "units", "text": f"{n} {_ABBR[small]} = {whole} {_ABBR[big]} ? {_ABBR[small]}",
+             "fact": fact},
+        ),
+    ]
 
 
 # --------------------------------------------------------------- perimeter
@@ -371,64 +552,153 @@ def radius(level, rng=random):
     )
 
 
-# ------------------------------------------------- inches, feet & yards
-UNIT_FACTS = {("ft", "in"): 12, ("yd", "ft"): 3, ("yd", "in"): 36}
-UNIT_NAMES = {"in": "inches", "ft": "feet", "yd": "yards"}
+# ------------------------------------------------------ measurement units
+# (big unit, small unit, how many small in one big, what it measures)
+CONVERSIONS = [
+    ("foot", "inch", 12, "length"),
+    ("yard", "foot", 3, "length"),
+    ("yard", "inch", 36, "length"),
+    ("hour", "minute", 60, "time"),
+    ("day", "hour", 24, "time"),
+    ("pound", "ounce", 16, "weight"),
+    ("gallon", "quart", 4, "capacity"),
+    ("meter", "centimeter", 100, "length"),
+    ("kilogram", "gram", 1000, "weight"),
+]
+_PLURAL = {"foot": "feet", "inch": "inches"}
+_ABBR = {"inch": "in", "foot": "ft", "yard": "yd", "hour": "hr", "minute": "min", "day": "days",
+         "pound": "lb", "ounce": "oz", "gallon": "gal", "quart": "qt", "meter": "m",
+         "centimeter": "cm", "kilogram": "kg", "gram": "g"}
+_ABBR.update({"inches": "in", "feet": "ft", "yards": "yd", "hours": "hr", "minutes": "min",
+              "pounds": "lb", "ounces": "oz"})
+UNIT_STORIES = {  # {n} {u} get filled in
+    "length": ["The {thing} is {n} {u} long.", "The explorers measure a {thing}. It is {n} {u} long."],
+    "time": ["The expedition lasts {n} {u}.", "The explorers hike for {n} {u}.", "The campfire burns for {n} {u}."],
+    "weight": ["A treasure sack weighs {n} {u}.", "The giant pumpkin weighs {n} {u}.", "A stone statue weighs {n} {u}."],
+    "capacity": ["The water barrel holds {n} {u}.", "The explorers carry {n} {u} of lemonade."],
+}
 UNIT_THINGS = ["rope", "vine", "snake", "bridge plank", "tunnel", "fallen log", "dinosaur bone"]
+# Explorer rank sticks to the friendlier conversion facts.
+EASY_CONVERSIONS = {"foot", "yard", "hour", "pound", "gallon", "meter", "kilogram"}
+STRATEGY = "Is the new unit bigger or smaller? Bigger unit means fewer of them, so DIVIDE. " \
+           "Smaller unit means more of them, so MULTIPLY."
+
+
+def _plural(word, n=2):
+    return word if n == 1 else _PLURAL.get(word, word + "s")
+
+
+def _fact(big, small, f):
+    return f"1 {big} = {f:,} {_plural(small)}"
+
+
+def _story(kind, n, unit, rng, extra=None, small=None):
+    """One-sentence setting, e.g. 'The rope is 5 feet long.' With `extra`, the
+    amount is mixed units: 'The rope is 5 feet 4 inches long.'"""
+    u = _plural(unit, n) + (f" {extra} {_plural(small, extra)}" if extra else "")
+    return rng.choice(UNIT_STORIES[kind]).format(n=f"{n:,}", u=u, thing=rng.choice(UNIT_THINGS))
 
 
 def units(level, rng=random):
-    kinds = ["big2small", "big2small", "small2big", "small2big"]
+    kinds = ["big2small", "big2small", "small2big", "small2big", "word"]
     if level == 2:
-        kinds += ["mixed", "mixed", "yd_in"]
+        kinds += ["mixed", "mixed", "word"]
     kind = rng.choice(kinds)
-    thing = rng.choice(UNIT_THINGS)
-    top = 10 if level == 1 else 20
 
+    if kind == "word":
+        return _unit_word_problem(level, rng)
+
+    pool = [c for c in CONVERSIONS if level == 2 or (c[0] in EASY_CONVERSIONS and c[2] != 36)]
     if kind == "mixed":
-        big, small = rng.choice([("ft", "in"), ("yd", "ft")])
-        f = UNIT_FACTS[(big, small)]
-        n, extra = rng.randint(2, 9), rng.randint(1, f - 1)
+        pool = [c for c in pool if c[2] in (3, 12, 16, 60, 24)]
+    big, small, f, what = rng.choice(pool)
+    fact = _fact(big, small, f)
+    top = 9 if f >= 100 or level == 1 else (20 if f <= 16 else 12)
+    n = rng.randint(2, top)
+    diagram = {"kind": "units", "fact": fact}
+
+    if kind == "mixed":  # 3 feet 5 inches = ? inches, 2 hours 15 minutes = ? minutes
+        extra = rng.randint(1, f - 1)
         total = n * f + extra
         return Question(
             "units",
-            f"The {thing} is {n} {UNIT_NAMES[big]} {extra} {UNIT_NAMES[small]} long. "
-            f"How many {UNIT_NAMES[small].upper()} is that in all?",
-            total, small,
-            f"First change {n} {UNIT_NAMES[big]} to {UNIT_NAMES[small]}: {n} × {f} = {n * f}. "
+            f"{_story(what, n, big, rng, extra, small)} How many {_plural(small).upper()} is that in all?",
+            total, _ABBR[small],
+            f"First change {n} {_plural(big)} to {_plural(small)}: {n} × {f} = {n * f}. "
             f"Then add the extra {extra}.",
-            f"{n} × {f} = {n * f}, and {n * f} + {extra} = {total} {UNIT_NAMES[small]}",
-            {"kind": "units", "text": f"{n} {big} {extra} {small} = ? {small}"},
+            f"{n} × {f} = {n * f}, and {n * f} + {extra} = {total} {_plural(small)}",
+            {**diagram, "text": f"{n} {_ABBR[big]} {extra} {_ABBR[small]} = ? {_ABBR[small]}"},
         )
-
-    if kind == "yd_in":
-        big, small = "yd", "in"
-    else:
-        big, small = rng.choice([("ft", "in"), ("yd", "ft")] + ([("yd", "in")] if level == 2 else []))
-    f = UNIT_FACTS[(big, small)]
-    n = rng.randint(2, top if f != 36 else 10)
-
     if kind == "small2big":
         return Question(
             "units",
-            f"The {thing} is {n * f} {UNIT_NAMES[small]} long. "
-            f"How many {UNIT_NAMES[big].upper()} is that?",
-            n, big,
-            f"Small unit to BIG unit: DIVIDE. There are {f} {UNIT_NAMES[small]} in 1 "
-            f"{UNIT_NAMES[big][:-1] if big == 'yd' else 'foot'}. {n * f} ÷ {f} = ?",
-            f"{n * f} ÷ {f} = {n} {UNIT_NAMES[big]}",
-            {"kind": "units", "text": f"{n * f} {small} = ? {big}"},
+            f"{_story(what, n * f, small, rng)} How many {_plural(big).upper()} is that?",
+            n, _ABBR[big],
+            f"{STRATEGY} {fact}: {n * f:,} ÷ {f:,} = ?",
+            f"Bigger unit, so fewer of them: {n * f:,} ÷ {f:,} = {n} {_plural(big, n)}",
+            {**diagram, "text": f"{n * f:,} {_ABBR[small]} = ? {_ABBR[big]}"},
         )
     return Question(
         "units",
-        f"The {thing} is {n} {UNIT_NAMES[big]} long. "
-        f"How many {UNIT_NAMES[small].upper()} is that?",
-        n * f, small,
-        f"BIG unit to small unit: MULTIPLY. Each "
-        f"{'yard' if big == 'yd' else 'foot'} is {f} {UNIT_NAMES[small]}. {n} × {f} = ?",
-        f"{n} × {f} = {n * f} {UNIT_NAMES[small]}",
-        {"kind": "units", "text": f"{n} {big} = ? {small}"},
+        f"{_story(what, n, big, rng)} How many {_plural(small).upper()} is that?",
+        n * f, _ABBR[small],
+        f"{STRATEGY} {fact}: {n} × {f:,} = ?",
+        f"Smaller unit, so more of them: {n} × {f:,} = {n * f:,} {_plural(small)}",
+        {**diagram, "text": f"{n} {_ABBR[big]} = ? {_ABBR[small]}"},
     )
+
+
+def _unit_word_problem(level, rng):
+    """Change units, then divide evenly. Explorer rank gets it as Part A + Part B."""
+    name = rng.choice(NAMES)
+    templates = [  # (big, small, f, story, question, answer unit)
+        ("foot", "inch", 12, "A ribbon is {n} feet long. {name} cuts it into pieces that are {k} inches long.",
+         "How many pieces are there?", "pieces", "count"),
+        ("hour", "minute", 60, "Practice is {n} hours long and split into {k} equal drills.",
+         "How many minutes is each drill?", "min", "share"),
+        ("pound", "ounce", 16, "A recipe uses {n} pounds of flour split evenly into {k} batches.",
+         "How many ounces go in each batch?", "oz", "share"),
+        ("kilogram", "gram", 1000, "{n} kilograms of birdseed is split evenly into {k} feeders.",
+         "How many grams go in each feeder?", "g", "share"),
+        ("gallon", "quart", 4, "{name} makes {n} gallons of lemonade and pours it evenly into {k} pitchers.",
+         "How many quarts go in each pitcher?", "qt", "share"),
+        ("yard", "foot", 3, "A fence is {n} yards long. Posts are put every {k} feet.",
+         "How many sections of fence are there?", "", "count"),
+    ]
+    big, small, f, story, ask, unit, _ = rng.choice(templates)
+    while True:
+        n = rng.randint(2, 5 if level == 1 else 9)
+        total = n * f
+        ks = [k for k in range(2, 13) if total % k == 0 and total // k > 1 and k != total]
+        if ks:
+            break
+    k = rng.choice(ks)
+    ans = total // k
+    text = story.format(n=n, k=k, name=name)
+    convert_hint = f"First change {n} {_plural(big)} into {_plural(small)}: {n} × {f:,} = {total:,}."
+    explain = f"{n} × {f:,} = {total:,} {_plural(small)}, and {total:,} ÷ {k} = {ans:,}."
+    diagram = {"kind": "units", "fact": _fact(big, small, f), "text": f"{total:,} ÷ {k} = ?"}
+    if level == 1:
+        return [
+            Question(
+                "units",
+                f"Part A: {text} First, how many {_plural(small).upper()} is {n} {_plural(big)}?",
+                total, _ABBR[small],
+                f"BIG unit to small unit: MULTIPLY. {_fact(big, small, f)}. {n} × {f:,} = ?",
+                f"{n} × {f:,} = {total:,} {_plural(small)}",
+                {**diagram, "text": f"{n} {_ABBR[big]} = ? {_ABBR[small]}"},
+            ),
+            Question(
+                "units",
+                f"Part B: {text} {ask}",
+                ans, unit,
+                f"You found {total:,} {_plural(small)}. Now divide: {total:,} ÷ {k} = ?",
+                explain,
+                diagram,
+            ),
+        ]
+    return Question("units", f"{text} {ask}", ans, unit, convert_hint + f" Then divide by {k}.",
+                    explain, {**diagram, "text": f"{n} {_ABBR[big]} = ? {_ABBR[small]}"})
 
 
 # ------------------------------------- times as many, more than & equations
@@ -550,7 +820,7 @@ def equations(level, rng=random):
 
 
 GENERATORS = {"division": division, "perimeter": perimeter, "area": area, "radius": radius,
-              "units": units, "equations": equations}
+              "units": units, "equations": equations, "remainders": remainders}
 
 
 def make_questions(topic, level, n, rng=random):

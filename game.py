@@ -1,8 +1,9 @@
 """Jungle Relic Quest - a pixel-art math adventure for 4th graders.
 
-Explore the jungle as an archaeologist, dig at the X marks, and answer math
-questions (division, perimeter, area, radius & diameter, inches/feet/yards,
-times-as-many & equations) to unearth 12 ancient relics. Find them all to open the Lost Temple!
+Explore the jungle (or spooky Autumn Hollow) as an archaeologist, dig at the
+X marks, and answer math questions (division, perimeter, area, radius &
+diameter, inches/feet/yards, times-as-many & equations) to unearth 12 relics.
+Find them all to open the Lost Temple (or the Old Hollow Manor)!
 """
 import math
 import random
@@ -11,10 +12,12 @@ import sys
 import pygame
 
 import art
+import autumn
 import diagrams
 import sound
-from art import C, PAL, RELICS, TILE, TOPIC_COLOR
-from questions import TOPIC_INFO, make_questions
+from art import C, PAL, TILE, TOPIC_COLOR
+from questions import CHALLENGE_TOPIC, TOPIC_INFO, make_questions
+from worlds import WORLDS
 
 W, H = 1280, 720
 LW, LH = 320, 180
@@ -23,25 +26,8 @@ MAP_Y = 20                 # low-res y where the map starts (HUD above)
 QUESTIONS_PER_SITE = 3
 FINAL_QUESTIONS = 5
 
-MAP = [
-    "TTTTTTTTTTTTTTTTTTTT",
-    "T,.D..TTD.,.DT#####T",
-    "T.....TT..D...##G##T",
-    "T..::::::::::::::..T",
-    "TT.:.,~~~~=~~~.:.D.T",
-    "T.D:..~~~~=~~~.:...T",
-    "T..:..D...:..D.:.DTT",
-    "T.,::::::::::::::..T",
-    "T.S.D.TT.D..,.TT.D.T",
-    "TTTTTTTTTTTTTTTTTTTT",
-]
-# dig site (row, col) -> relic index in art.RELICS
-SITE_RELIC = {
-    (8, 9): 0, (5, 2): 1, (1, 3): 2, (8, 17): 3, (6, 6): 4,
-    (6, 13): 5, (2, 10): 6, (4, 17): 7, (1, 12): 8, (6, 17): 9,
-    (8, 4): 10, (1, 8): 11,
-}
-SOLID = set("T~#G")
+VIEW_H = LH - MAP_Y        # low-res height of the scrolling map view
+CHEST_STARS = 2
 
 INK = C["ink"]
 WHITE = (255, 255, 255)
@@ -59,7 +45,6 @@ STAR_ROWS = [
     ".YYy...yYy.",
     ".Yy.....yy.",
 ]
-
 
 # ------------------------------------------------------------------- text
 _fonts, _text_cache = {}, {}
@@ -187,45 +172,78 @@ class Game:
         sound.init()
 
         self.player_frames = [art.sprite(f) for f in art.PLAYER_FRAMES]
-        self.toucan = art.sprite(art.TOUCAN)
         self.star = art.sprite(STAR_ROWS)
-        self.relic_imgs = [art.sprite(art.RELIC_ROWS[k]) for k, _, _ in RELICS]
-        self.water = [art.water_tile(f) for f in range(5)]
-        self.bridge = [art.bridge_tile(f) for f in range(5)]
-        self.shading = art.map_shading(MAP)
-        self.vignette = art.vignette(LW, len(MAP) * TILE)
-        self.clouds = [art.cloud_shadow(s) for s in (1, 2, 3)]
-        self.player_shadow = art.blob_shadow(12, 4)
-        self.backdrop = pygame.Surface((LW, LH))
-        art.jungle_backdrop(self.backdrop, 0)
+        self.ghost = art.sprite(autumn.GHOST)
+        self.ghost.set_alpha(190)
         self.particles = Particles()
         self.t = 0.0
+        self.next_animal = 2.0         # seconds until the next animal call
         self.level = 1
         self.scene = "title"
         self.buttons = []
+        self._world_assets = {}
+        self.set_world(0)
+
+    def set_world(self, i):
+        """Switch to WORLDS[i], building (once) everything drawn from its art."""
+        self.world_i = i % len(WORLDS)
+        w = self.w = WORLDS[self.world_i]
+        if w.key not in self._world_assets:
+            A = w.art
+            backdrop = pygame.Surface((LW, LH))
+            A.backdrop(backdrop)
+            self._world_assets[w.key] = dict(
+                guide=art.sprite(w.guide_rows),
+                grove_icon=art.sprite(w.grove_icon),
+                relic_imgs=[art.sprite(w.relic_rows[k]) for k, _, _ in w.relics],
+                challenge_imgs=[art.sprite(w.relic_rows[k]) for k, _ in w.challenge_relics],
+                water=[A.water_tile(f) for f in range(5)],
+                bridge=[A.bridge_tile(f) for f in range(5)],
+                shading=art.map_shading(w.map, w.shadow, w.sun, walls=w.walls),
+                vignette=art.vignette(LW, VIEW_H, w.vignette, w.shadow),
+                clouds=[art.cloud_shadow(s, color=w.shadow) for s in range(1, 7)],
+                canopies={gid: A.canopy([(r, c) for r, row in enumerate(w.canopy)
+                                         for c, ch in enumerate(row) if ch == gid], ord(gid))
+                          for gid in w.groves},
+                player_shadow=art.blob_shadow(12, 4, color=w.shadow),
+                backdrop=backdrop,
+            )
+        self.__dict__.update(self._world_assets[w.key])
         self.reset()
 
     # ---------------------------------------------------------- state
     def reset(self):
-        self.found = [False] * len(RELICS)
+        w = self.w
+        self.found = [False] * len(w.relics)
+        self.challenge_found = [False] * len(w.challenge_relics)
         self.site_stars = {}
+        self.groves_found = set()
+        self.chests_open = set()
+        self.canopy_fade = {gid: 1.0 for gid in w.groves}   # 1 = leaves fully covering
         self.stars = 0
         self.answered = 0
         self.right_first = 0
-        for r, row in enumerate(MAP):
-            if "S" in row:
-                self.px, self.py = row.index("S"), r
+        self.px, self.py = w.start
         self.pos = [self.px * TILE, self.py * TILE]
         self.moving = None             # (from, to, progress)
         self.facing = 1
         self.walk = 0
-        self.bubble = ("Hi! I'm Professor Tuki! Walk to the X marks with the ARROW KEYS "
-                       f"and dig up all {len(RELICS)} lost relics. Then the Lost Temple will open!")
-        self.bubble_time = 7.0
+        self.bubble = (f"Hi! I'm {w.guide}! Walk to the X marks with the ARROW KEYS "
+                       f"and dig up all {len(w.relics)} lost relics. Then the {w.goal} will open! "
+                       f"Psst... {len(w.groves)} {w.secret}s hide under {w.secret_cover}. Find them all!")
+        self.bubble_time = 9.0
         self.challenge = None
         self.relic_shown = None
-        self.butterflies = [[random.uniform(20, 300), random.uniform(30, 170), random.uniform(0, 6),
-                             random.choice([PAL["M"], PAL["Y"], PAL["C"], PAL["O"]])] for _ in range(7)]
+        if w.critters == "leaves":
+            colors = autumn.FALLEN
+            n = 16
+        else:
+            colors = [PAL["M"], PAL["Y"], PAL["C"], PAL["O"]]
+            n = 7
+        self.critters = [[random.uniform(0, LW), random.uniform(MAP_Y, LH), random.uniform(0, 6),
+                          random.choice(colors)] for _ in range(n)]
+        self.bats = []                 # [x, y, speed, phase] flying across the autumn sky
+        self.next_bats = 4.0
         self.build_map()
 
     @property
@@ -233,26 +251,28 @@ class Game:
         return all(self.found)
 
     def site_done(self, pos):
-        return self.found[SITE_RELIC[pos]]
+        if pos in self.w.challenge_sites:
+            return self.challenge_found[self.w.challenge_sites[pos]]
+        return self.found[self.w.site_relic[pos]]
+
+    def site_topic(self, pos):
+        if pos in self.w.challenge_sites:
+            return CHALLENGE_TOPIC
+        return self.w.relics[self.w.site_relic[pos]][2]
 
     def build_map(self):
-        s = pygame.Surface((LW, 10 * TILE))
-        for r, row in enumerate(MAP):
+        w, A = self.w, self.w.art
+        s = pygame.Surface((w.width, w.height))
+        for r, row in enumerate(w.map):
             for c, ch in enumerate(row):
                 seed = r * 37 + c * 11
-                if ch == "T":
-                    tile = art.tree_tile(seed)
-                elif ch == ",":
-                    tile = art.flower_tile(seed)
-                elif ch == ":":
-                    tile = art.path_tile(seed)
-                elif ch == "#":
-                    tile = art.ruin_tile(seed)
-                elif ch == "D":
-                    topic = RELICS[SITE_RELIC[(r, c)]][2]
-                    tile = (art.dug_tile if self.site_done((r, c)) else art.dig_tile)(seed, topic)
+                if ch in "D!":
+                    done = self.site_done((r, c))
+                    tile = (A.dug_tile if done else A.dig_tile)(seed, self.site_topic((r, c)))
+                    if ch == "!" and not done:
+                        art.star_mark(tile)
                 else:
-                    tile = art.grass_tile(seed)
+                    tile = A.map_tile(ch, r, c, w.map, seed)
                 s.blit(tile, (c * TILE, r * TILE))
         self.map_surf = s
 
@@ -268,11 +288,26 @@ class Game:
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
                     pygame.display.toggle_fullscreen()
                     continue
+                if e.type == pygame.KEYDOWN and e.key == pygame.K_m:
+                    on = sound.toggle_animals()
+                    if self.scene == "map":
+                        self.say(f"{self.w.animal_label} {'ON!' if on else 'OFF.'}", 2)
+                    continue
                 getattr(self, f"event_{self.scene}")(e)
             getattr(self, f"update_{self.scene}", lambda dt: None)(dt)
+            self.update_animals(dt)
             self.particles.update()
             self.draw()
             pygame.display.flip()
+
+    def update_animals(self, dt):
+        """Every so often a critter calls out from the woods."""
+        if self.scene not in ("title", "map"):
+            return
+        self.next_animal -= dt
+        if self.next_animal <= 0:
+            sound.animal(volume=random.uniform(0.4, 0.9), pool=self.w.animals)
+            self.next_animal = random.uniform(5, 11)
 
     def draw(self):
         self.buttons = []
@@ -308,6 +343,14 @@ class Game:
             action = 2
         if e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_q):
             action = "quit"
+        if e.type == pygame.KEYDOWN and e.key in (pygame.K_LEFT, pygame.K_a):
+            action = "prev"
+        if e.type == pygame.KEYDOWN and e.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_TAB):
+            action = "next"
+        if action in ("prev", "next"):
+            sound.play("click")
+            self.set_world(self.world_i + (1 if action == "next" else -1))
+            return
         if action == "quit":
             pygame.quit()
             sys.exit()
@@ -322,28 +365,34 @@ class Game:
         bob = int(math.sin(self.t * 3) * 2)
         p = pygame.transform.scale_by(self.player_frames[int(self.t * 3) % 2], 3)
         self.low.blit(p, (40, 96 + bob))
-        tk = pygame.transform.flip(pygame.transform.scale_by(self.toucan, 3), True, False)
+        tk = pygame.transform.flip(pygame.transform.scale_by(self.guide, 3), True, False)
         self.low.blit(tk, (232, 100 - bob))
         for i, img in enumerate(self.relic_imgs):
             a = self.t * 0.8 + i * 2 * math.pi / len(self.relic_imgs)
             self.low.blit(img, (152 + math.cos(a) * 150 - 6, 90 + math.sin(a) * 84 - 6))
         self.blit_low()
 
-        title = "JUNGLE RELIC QUEST"
-        draw_text(self.screen, title, 52, INK, (W // 2 + 8, 78), "center", px=2)
-        draw_text(self.screen, title, 52, (255, 90, 40), (W // 2 + 4, 74), "center", px=2)
-        draw_text(self.screen, title, 52, GOLD, (W // 2, 70), "center", px=2)
-        chunky_box(self.screen, (300, 140, 680, 64), (255, 240, 195), light=WHITE)
-        draw_text(self.screen, "A math adventure for brave archaeologists!", 36, INK, (W // 2, 172), "center")
+        w = self.w
+        back, front = w.title_colors
+        draw_text(self.screen, w.title, 52, INK, (W // 2 + 8, 78), "center", px=2)
+        draw_text(self.screen, w.title, 52, back, (W // 2 + 4, 74), "center", px=2)
+        draw_text(self.screen, w.title, 52, front, (W // 2, 70), "center", px=2)
+        # world picker
+        self.button((292, 128, 72, 84), "<", (255, 238, 150), "prev", 48)
+        self.button((916, 128, 72, 84), ">", (255, 238, 150), "next", 48)
+        chunky_box(self.screen, (376, 128, 528, 84), (255, 240, 195), light=WHITE)
+        draw_text(self.screen, f"World {self.world_i + 1} of {len(WORLDS)}:  {w.name.upper()}", 36, INK,
+                  (W // 2, 156), "center")
+        draw_text(self.screen, w.tagline, 28, (110, 60, 20), (W // 2, 190), "center")
 
         chunky_box(self.screen, (372, 228, 536, 382), (40, 30, 80), b=4)
         draw_text(self.screen, "Choose your rank:", 38, WHITE, (W // 2, 258), "center")
         self.button((412, 286, 456, 76), "1  -  EXPLORER  (easier)", (40, 235, 140), 1, 36)
         self.button((412, 378, 456, 76), "2  -  EXPERT  (harder)", (255, 150, 30), 2, 36)
-        draw_text(self.screen, "Move: ARROW KEYS   Answer: type numbers + ENTER", 26, (200, 220, 255),
-                  (W // 2, 580), "center")
+        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: M", 26,
+                  (200, 220, 255), (W // 2, 580), "center")
         self.button((462, 470, 356, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 34)
-        draw_text(self.screen, "Division  *  Perimeter  *  Area  *  Radius  *  Inches, Feet & Yards  *  Equations",
+        draw_text(self.screen, "Division  *  Perimeter  *  Area  *  Radius  *  Measurement Units  *  Equations",
                   28, WHITE, (W // 2, 650), "center", shadow=INK)
 
     # ------------------------------------------------------------- map
@@ -353,12 +402,14 @@ class Game:
 
     def update_map(self, dt):
         self.bubble_time -= dt
-        for b in self.butterflies:
-            b[2] += dt
-            b[0] += math.cos(b[2] * 0.7) * 0.4
-            b[1] += math.sin(b[2] * 1.3) * 0.3
-            b[0] %= LW
-            b[1] = min(max(b[1], MAP_Y + 4), LH - 4)
+        self.update_critters(dt)
+
+        # leaves part while the explorer is underneath, then close up again
+        inside = self.grove_here()
+        for gid, fade in self.canopy_fade.items():
+            goal = 0.25 if gid == inside else 1.0
+            step = dt * 3
+            self.canopy_fade[gid] = min(goal, fade + step) if fade < goal else max(goal, fade - step)
 
         if self.moving:
             (fx, fy), (tx, ty), prog = self.moving
@@ -383,91 +434,198 @@ class Game:
         if dx:
             self.facing = dx
         tx, ty = self.px + dx, self.py + dy
-        ch = MAP[ty][tx]
+        ch = self.w.map[ty][tx]
         if ch == "G" and self.gate_open:
             self.moving = ((self.px, self.py), (tx, ty), 0.0)
         elif ch == "G":
             if self.bubble_time < 0.5:
                 sound.play("bump")
                 found = sum(self.found)
-                self.say(f"The temple door is sealed tight! You have {found} of {len(RELICS)} relics. "
-                         f"Find them all to open it!", 4)
-        elif ch not in SOLID:
+                self.say(f"The {self.w.goal} door is locked tight! You have {found} of "
+                         f"{len(self.w.relics)} relics. Find them all to open it!", 4)
+        elif ch not in self.w.solid:
             self.moving = ((self.px, self.py), (tx, ty), 0.0)
             self.walk += 1
+
+    def update_critters(self, dt):
+        """Butterflies flutter about the jungle; autumn leaves drift down on the
+        breeze while bats now and then flap across the sky."""
+        if self.w.critters == "leaves":
+            for leaf in self.critters:
+                leaf[2] += dt
+                leaf[0] = (leaf[0] + 0.25 + math.sin(leaf[2] * 1.7) * 0.5) % LW
+                leaf[1] += 0.3 + 0.15 * math.sin(leaf[2] * 0.9)
+                if leaf[1] > LH:
+                    leaf[1] = MAP_Y
+            self.next_bats -= dt
+            if self.next_bats <= 0:
+                y, d = random.uniform(MAP_Y + 10, LH - 30), random.choice((-1, 1))
+                self.bats = [[(-10 if d > 0 else LW + 10) - d * k * 9, y + random.uniform(-8, 8),
+                              d * random.uniform(1.0, 1.5), random.uniform(0, 6)]
+                             for k in range(random.randint(1, 3))]
+                self.next_bats = random.uniform(9, 16)
+            for bat in self.bats:
+                bat[0] += bat[2]
+                bat[3] += dt
+                bat[1] += math.sin(bat[3] * 4) * 0.4
+            return
+        for b in self.critters:
+            b[2] += dt
+            b[0] += math.cos(b[2] * 0.7) * 0.4
+            b[1] += math.sin(b[2] * 1.3) * 0.3
+            b[0] %= LW
+            b[1] = min(max(b[1], MAP_Y + 4), LH - 4)
+
+    def camera_target(self):
+        """Low-res top-left of the map view, centered on the explorer and kept on the map."""
+        x = min(max(self.pos[0] + TILE / 2 - LW / 2, 0), self.w.width - LW)
+        y = min(max(self.pos[1] + TILE / 2 - VIEW_H / 2, 0), self.w.height - VIEW_H)
+        return [x, y]
+
+    def grove_here(self):
+        """Grove id of the tile the explorer is (mostly) standing on, if any."""
+        return self.w.grove_at.get((round(self.pos[1] / TILE), round(self.pos[0] / TILE)))
 
     def say(self, text, secs=4.0):
         self.bubble, self.bubble_time = text, secs
 
     def arrive(self):
+        w = self.w
         here = (self.py, self.px)
-        ch = MAP[self.py][self.px]
-        if ch == "D" and not self.site_done(here):
-            topic = RELICS[SITE_RELIC[here]][2]
+        ch = w.map[self.py][self.px]
+        grove = w.grove_at.get(here)
+        if grove and grove not in self.groves_found:
+            self.groves_found.add(grove)
+            n = len(self.groves_found)
+            sound.play("correct")
+            leaf_colors = [PAL[c] for c in "GgYC"] if w.critters == "butterflies" else autumn.FALLEN
+            self.burst_at_player(30, leaf_colors)
+            if n == len(w.groves):
+                self.say(f"Amazing! You found all {n} {w.secret}s! Nothing can hide from you!", 5)
+            else:
+                self.say(f"{w.secret_found} That's {n} of {len(w.groves)}.", 3.5)
+        if ch == "$" and here not in self.chests_open:
+            self.chests_open.add(here)
+            self.stars += CHEST_STARS
+            sound.play("relic")
+            self.burst_at_player(60)
+            self.say(f"{w.chest_found} You earned {CHEST_STARS} bonus stars!", 4)
+        elif ch in "D!" and not self.site_done(here):
             sound.play("dig")
-            self.challenge = Challenge(topic, self.level, QUESTIONS_PER_SITE, site=here)
+            self.challenge = Challenge(self.site_topic(here), self.level, QUESTIONS_PER_SITE, site=here)
             self.scene = "challenge"
         elif ch == "G":
             sound.play("dig")
             self.challenge = Challenge(None, self.level, FINAL_QUESTIONS)
             self.scene = "challenge"
 
+    def burst_at_player(self, n, colors=None):
+        cx, cy = self.camera_target()
+        self.particles.burst(self.pos[0] - cx + 8, self.pos[1] - cy + MAP_Y + 6, n, colors)
+
     def draw_map(self):
         low = self.low
         low.fill(INK)
-        low.blit(self.map_surf, (0, MAP_Y))
+        cx, cy = (int(v) for v in self.camera_target())
+        ox, oy = -cx, MAP_Y - cy          # world -> low-res screen offset
+        low.set_clip((0, MAP_Y, LW, VIEW_H))
+        low.blit(self.map_surf, (ox, oy))
+        w, A = self.w, self.w.art
+        c0, c1 = cx // TILE, min(w.cols, (cx + LW) // TILE + 1)
+        r0, r1 = cy // TILE, min(w.rows, (cy + VIEW_H) // TILE + 1)
+        visible = [(r, c, w.map[r][c]) for r in range(r0, r1) for c in range(c0, c1)]
         f = int(self.t * 4) % 5
-        for r, row in enumerate(MAP):
-            for c, ch in enumerate(row):
-                x, y = c * TILE, MAP_Y + r * TILE
-                if ch == "~":
-                    low.blit(self.water[(f + c) % 5], (x, y))
-                elif ch == "=":
-                    low.blit(self.bridge[f], (x, y))
-                elif ch == "G":
-                    low.blit(art.gate_tile(self.gate_open, self.t), (x, y))
+        for r, c, ch in visible:
+            x, y = c * TILE + ox, r * TILE + oy
+            if ch == "~":
+                low.blit(self.water[(f + c) % 5], (x, y))
+            elif ch == "=":
+                low.blit(self.bridge[f], (x, y))
+            elif ch == "G":
+                low.blit(A.gate_tile(self.gate_open, self.t), (x, y))
+            elif ch == "$":
+                low.blit(A.chest_tile((r, c) in self.chests_open, r * 7 + c), (x, y))
         for layer in self.shading:
-            low.blit(layer, (0, MAP_Y))
-        for r, row in enumerate(MAP):
-            for c, ch in enumerate(row):
-                x, y = c * TILE, MAP_Y + r * TILE
-                if ch == "G" and self.gate_open:
-                    pulse = 0.8 + 0.2 * math.sin(self.t * 6)
-                    art.glow(low, (x + 8, y + 9), 22, GOLD, pulse)
-                    art.sparkle(low, x + 2, y + 2, self.t * 5, GOLD)
-                    art.sparkle(low, x + 13, y + 6, self.t * 5 + 2, GOLD)
-                elif ch == "D" and not self.site_done((r, c)):
-                    topic = RELICS[SITE_RELIC[(r, c)]][2]
-                    pulse = 0.55 + 0.45 * math.sin(self.t * 3 + c)
-                    art.glow(low, (x + 8, y + 9), 10, TOPIC_COLOR[topic], pulse)
-                    art.sparkle(low, x + 13, y + 3, self.t * 4 + c, WHITE)
-        for bx, by, ph, col in self.butterflies:
-            wing = int(ph * 8) % 2
-            low.set_at((int(bx), int(by)), INK)
-            low.set_at((int(bx) - 1, int(by) - wing), col)
-            low.set_at((int(bx) + 1, int(by) - wing), col)
+            low.blit(layer, (ox, oy))
+        for r, c, ch in visible:
+            x, y = c * TILE + ox, r * TILE + oy
+            if ch == "G" and self.gate_open:
+                pulse = 0.8 + 0.2 * math.sin(self.t * 6)
+                art.glow(low, (x + 8, y + 9), 22, GOLD, pulse)
+                art.sparkle(low, x + 2, y + 2, self.t * 5, GOLD)
+                art.sparkle(low, x + 13, y + 6, self.t * 5 + 2, GOLD)
+            elif ch in "D!" and not self.site_done((r, c)):
+                pulse = 0.55 + 0.45 * math.sin(self.t * 3 + c)
+                art.glow(low, (x + 8, y + 9), 14 if ch == "!" else 10, TOPIC_COLOR[self.site_topic((r, c))], pulse)
+                art.sparkle(low, x + 13, y + 3, self.t * 4 + c, WHITE)
+                if ch == "!":
+                    art.sparkle(low, x + 3, y + 13, self.t * 4 + c + 2, GOLD)
+            elif ch == "$" and (r, c) not in self.chests_open:
+                art.glow(low, (x + 8, y + 9), 10, GOLD, 0.6 + 0.4 * math.sin(self.t * 4))
+            elif ch in w.glows:  # candle-lit jack-o'-lanterns flicker
+                flicker = 0.7 + 0.2 * math.sin(self.t * 9 + c * 1.7) + 0.1 * math.sin(self.t * 23 + r)
+                art.glow(low, (x + 8, y + 10), 14, w.glows[ch], flicker)
 
         moving = self.moving is not None
         frame = self.player_frames[(int(self.t * 8) % 2) if moving else 0]
         if self.facing < 0:
             frame = pygame.transform.flip(frame, True, False)
-        x, y = int(self.pos[0]), int(self.pos[1]) + MAP_Y
+        x, y = int(self.pos[0]) + ox, int(self.pos[1]) + oy
         low.blit(self.player_shadow, (x + 3, y + 13))
         low.blit(frame, (x + 1, y - 3))
-        map_h = len(MAP) * TILE
-        low.set_clip((0, MAP_Y, LW, map_h))
-        for k, cloud in enumerate(self.clouds):  # cloud shadows drift across the jungle
+        if w.key == "autumn":  # a friendly ghost haunts the manor yard
+            gx = 40 * TILE + math.sin(self.t * 0.6) * 56
+            gy = 6 * TILE + math.sin(self.t * 2.1) * 4
+            ghost = self.ghost if math.cos(self.t * 0.6) > 0 else pygame.transform.flip(self.ghost, True, False)
+            low.blit(ghost, (int(gx) + ox, int(gy) + oy))
+
+        # the jungle canopy sits above everything on the ground, explorer included
+        for gid, (img, (gx, gy)) in self.canopies.items():
+            img.set_alpha(int(255 * self.canopy_fade[gid]))
+            low.blit(img, (gx + ox, gy + oy))
+            if gid not in self.groves_found and self.canopy_fade[gid] > 0.9:
+                # now and then a glint peeks through the leaves of an undiscovered grove
+                iw, ih = img.get_size()
+                phase = (self.t * 0.5 + ord(gid) * 0.37) % 3
+                if phase < 0.6:
+                    art.sparkle(low, gx + ox + iw // 2, gy + oy + ih // 2, phase * 5, PAL["Y"])
+        self.draw_critters(low)
+        for k, cloud in enumerate(self.clouds):  # cloud shadows drift across the map
             cw, ch_ = cloud.get_size()
-            span = LW + cw
-            cx = (self.t * (6 + 3 * k) + k * span / 3) % span - cw
-            cy = MAP_Y + (k * 53 + 10) % (map_h - ch_ // 2) - ch_ // 3
-            low.blit(cloud, (int(cx), int(cy)))
-        low.set_clip(None)
+            span = w.width + cw
+            wx = (self.t * (6 + 2 * (k % 3)) + k * span / len(self.clouds)) % span - cw
+            wy = (k * 83 + 10) % (w.height - ch_ // 2) - ch_ // 3
+            low.blit(cloud, (int(wx) + ox, int(wy) + oy))
         low.blit(self.vignette, (0, MAP_Y))
+        low.set_clip(None)
         self.blit_low()
         self.draw_hud()
         if self.bubble_time > 0:
             self.draw_map_bubble(self.bubble)
+
+    def draw_critters(self, low):
+        if self.w.critters == "leaves":
+            for lx, ly, ph, col in self.critters:
+                x, y = int(lx), int(ly)
+                tilt = int(ph * 3) % 2  # leaves tumble as they fall
+                low.set_at((x, y), col)
+                low.set_at((x + 1, y + tilt), col)
+                low.set_at((x + 1 - tilt, y + 1), col)
+            for bx, by, _, ph in self.bats:
+                x, y = int(bx), int(by)
+                flap = -1 if int(ph * 10) % 2 else 1
+                pygame.draw.rect(low, INK, (x - 1, y, 3, 2))
+                for dx in (-1, 1):
+                    low.set_at((x + 2 * dx, y - flap), INK)
+                    low.set_at((x + 3 * dx, y - flap), INK)
+                    low.set_at((x + 4 * dx, y), INK)
+                low.set_at((x, y), (255, 80, 60))  # little red eyes
+            return
+        for bx, by, ph, col in self.critters:
+            wing = int(ph * 8) % 2
+            low.set_at((int(bx), int(by)), INK)
+            low.set_at((int(bx) - 1, int(by) - wing), col)
+            low.set_at((int(bx) + 1, int(by) - wing), col)
 
     def draw_hud(self):
         s = self.screen
@@ -478,28 +636,39 @@ class Game:
             big = pygame.transform.scale_by(img, 3)
             x = 108 + i * 48
             chunky_box(s, (x - 2, 10, 46, 58), (70, 55, 120) if self.found[i] else (25, 20, 45),
-                       border=TOPIC_COLOR[RELICS[i][2]])
+                       border=TOPIC_COLOR[self.w.relics[i][2]])
             if self.found[i]:
                 s.blit(big, big.get_rect(center=(x + 21, 39)))
             else:
                 draw_text(s, "?", 32, (90, 80, 140), (x + 21, 39), "center")
         legend = [("Division", "division"), ("Perimeter", "perimeter"), ("Area", "area"),
-                  ("Radius", "radius"), ("in / ft / yd", "units"), ("Equations", "equations")]
+                  ("Radius", "radius"), ("Units", "units"), ("Equations", "equations")]
         for k, (name, topic) in enumerate(legend):
-            x, y = 696 + (k % 3) * 116, 14 + (k // 3) * 30
+            x, y = 692 + (k % 3) * 108, 14 + (k // 3) * 30
             pygame.draw.rect(s, TOPIC_COLOR[topic], (x, y + 4, 14, 14))
             draw_text(s, name, 24, WHITE, (x + 20, y + 1))
-        s.blit(pygame.transform.scale_by(self.star, 3), (W - 220, 18))
-        draw_text(s, f"x {self.stars}", 40, WHITE, (W - 175, 24), px=1)
-        draw_text(s, "EXPERT" if self.level == 2 else "EXPLORER", 24, (200, 220, 255), (W - 20, 6), "topright")
-        draw_text(s, "Esc: menu", 20, (150, 140, 200), (W - 20, 58), "topright")
+        s.blit(pygame.transform.scale_by(self.star, 3), (1022, 8))
+        draw_text(s, f"x {self.stars}", 34, WHITE, (1064, 12))
+        s.blit(pygame.transform.scale_by(self.grove_icon, 3), (1026, 46))
+        draw_text(s, f"{len(self.groves_found)}/{len(self.w.groves)}", 34, self.w.grove_color, (1064, 48))
+        draw_text(s, "EXPERT" if self.level == 2 else "EXPLORER", 24, (200, 220, 255), (W - 16, 6), "topright")
+        draw_text(s, "Esc: menu", 20, (150, 140, 200), (W - 16, 62), "topright")
+        for i, img in enumerate(self.challenge_imgs):  # bonus Challenge Relic slots
+            box = pygame.Rect(W - 94 + i * 40, 26, 36, 34)
+            chunky_box(s, box, (70, 55, 120) if self.challenge_found[i] else (25, 20, 45),
+                       border=TOPIC_COLOR[CHALLENGE_TOPIC], b=3)
+            if self.challenge_found[i]:
+                big = pygame.transform.scale_by(img, 2)
+                s.blit(big, big.get_rect(center=box.center))
+            else:
+                draw_text(s, "?", 26, GOLD, box.center, "center")
 
     def draw_map_bubble(self, text):
         s = self.screen
-        top = self.py >= 5
+        top = self.pos[1] - self.camera_target()[1] >= VIEW_H / 2 - TILE / 2
         box = pygame.Rect(140, 100 if top else H - 140, W - 280, 120)
         chunky_box(s, box, (255, 240, 195), light=WHITE)
-        tk = pygame.transform.scale_by(self.toucan, 5)
+        tk = pygame.transform.scale_by(self.guide, 5)
         s.blit(tk, (box.x - 70, box.y + 20))
         draw_wrapped(s, text, 32, INK, box.x + 24, box.y + 18, box.w - 48)
 
@@ -538,10 +707,15 @@ class Game:
             return
         self.stars += ch.first_try
         if ch.site is not None:
-            idx = SITE_RELIC[ch.site]
-            self.found[idx] = True
             self.site_stars[ch.site] = ch.first_try
-            self.relic_shown = idx
+            if ch.site in self.w.challenge_sites:
+                idx = self.w.challenge_sites[ch.site]
+                self.challenge_found[idx] = True
+                self.relic_shown = ("challenge", idx)
+            else:
+                idx = self.w.site_relic[ch.site]
+                self.found[idx] = True
+                self.relic_shown = ("relic", idx)
             self.build_map()
             self.scene = "relic"
             sound.play("relic")
@@ -591,7 +765,7 @@ class Game:
         if ch.state == "right":
             return f"{ch.praise}  {q.explain}"
         if ch.state == "reveal":
-            return f"Good try! The answer is {q.answer} {q.unit}.  {q.explain}"
+            return f"Good try! The answer is {q.answer}{' ' + q.unit if q.unit else ''}.  {q.explain}"
         if ch.tries == 1:
             return f"Not quite - try again! HINT: {q.hint}"
         if ch.show_hint:
@@ -612,19 +786,19 @@ class Game:
         art.stone_panel(low, (40, 121, 117, 57), fill=C["parch"], border=C["parch_d"])
         art.stone_panel(low, (160, 21, 157, 157))
         bob = int(math.sin(self.t * 4) * 1.5) if ch.state == "right" else 0
-        low.blit(pygame.transform.scale_by(self.toucan, 2), (2, 138 + bob))
+        low.blit(pygame.transform.scale_by(self.guide, 2), (2, 138 + bob))
         labels = diagrams.draw(low, q.diagram, reveal, self.t)
         self.blit_low()
 
         s = self.screen
-        title = TOPIC_INFO[q.topic][0].upper() if ch.topic else "LOST TEMPLE FINAL CHALLENGE"
+        title = TOPIC_INFO[q.topic][0].upper() if ch.topic else f"{self.w.goal.upper()} FINAL CHALLENGE"
         draw_text(s, ("DIG SITE: " if ch.topic else "") + title, 30, INK, (24, 34), "midleft", px=2)
         draw_text(s, f"Question {ch.i + 1} of {len(ch.questions)}", 36, INK, (W - 24, 34), "midright")
         for lab in labels:
             draw_text(s, lab["text"], lab["size"], lab["color"], lab["pos"], lab["anchor"])
 
         # Professor Tuki's speech bubble
-        draw_text(s, "Professor Tuki says:", 24, (120, 60, 20), (182, 500))
+        draw_text(s, f"{self.w.guide} says:", 24, (120, 60, 20), (182, 500))
         draw_wrapped(s, self.bubble_text(), 28, INK, 182, 528, 434, gap=3)
 
         # question
@@ -672,12 +846,16 @@ class Game:
             or self.clicked_button(e)
         if go:
             self.scene = "map"
-            if self.gate_open:
+            if self.relic_shown[0] == "challenge":
+                got = sum(self.challenge_found)
+                self.say(f"A Challenge Relic! That's {got} of {len(self.challenge_found)}. "
+                         "Remainders are no match for you!", 4)
+            elif self.gate_open:
                 sound.play("gate")
-                self.say(f"WOW! You found all {len(RELICS)} relics! The Lost Temple door is OPEN! "
-                         "Walk to the golden door in the ruins!", 8)
+                self.say(f"WOW! You found all {len(self.w.relics)} relics! The {self.w.goal} door is OPEN! "
+                         f"{self.w.goal_hint}", 8)
             else:
-                left = len(RELICS) - sum(self.found)
+                left = len(self.w.relics) - sum(self.found)
                 self.say(f"{left} more relic{'s' if left != 1 else ''} to find! Keep exploring!", 3)
 
     def draw_rays(self, cx, cy, colors):
@@ -691,10 +869,17 @@ class Game:
                 (cx + 400 * math.cos(a1), cy + 400 * math.sin(a1))])
 
     def draw_relic(self):
-        idx = self.relic_shown
-        _, name, topic = RELICS[idx]
+        kind, idx = self.relic_shown
+        challenge = kind == "challenge"
+        if challenge:
+            name, topic, img = self.w.challenge_relics[idx][1], CHALLENGE_TOPIC, self.challenge_imgs[idx]
+            site = next(p for p, i in self.w.challenge_sites.items() if i == idx)
+        else:
+            _, name, topic = self.w.relics[idx]
+            img = self.relic_imgs[idx]
+            site = next(p for p, i in self.w.site_relic.items() if i == idx)
         self.draw_rays(160, 80, [TOPIC_COLOR[topic], (255, 245, 180)])
-        img = pygame.transform.scale_by(self.relic_imgs[idx], 6)
+        img = pygame.transform.scale_by(img, 6)
         bob = int(math.sin(self.t * 3) * 3)
         self.low.blit(img, img.get_rect(center=(160, 80 + bob)))
         art.sparkle(self.low, 120, 50, self.t * 5, WHITE)
@@ -702,12 +887,14 @@ class Game:
         self.blit_low()
         s = self.screen
         chunky_box(s, (240, 520, 800, 180), (255, 240, 195), light=WHITE)
-        draw_text(s, "YOU FOUND A RELIC!", 40, (255, 90, 40), (W // 2, 40), "midtop", px=2, shadow=INK)
+        draw_text(s, "YOU FOUND A CHALLENGE RELIC!" if challenge else "YOU FOUND A RELIC!", 40,
+                  (255, 90, 40), (W // 2, 40), "midtop", px=2, shadow=INK)
         draw_text(s, f"The {name}!", 48, INK, (W // 2, 560), "center")
-        got = self.site_stars.get(next(p for p, i in SITE_RELIC.items() if i == idx), 0)
+        got = self.site_stars.get(site, 0)
         draw_text(s, f"Stars earned: {got} of {QUESTIONS_PER_SITE}", 32, INK, (W // 2, 606), "center")
-        draw_text(s, f"Relics: {sum(self.found)} / {len(RELICS)}      Press ENTER to keep exploring",
-                  28, (110, 60, 20), (W // 2, 650), "center")
+        tally = (f"Challenge relics: {sum(self.challenge_found)} / {len(self.challenge_found)}" if challenge
+                 else f"Relics: {sum(self.found)} / {len(self.w.relics)}")
+        draw_text(s, f"{tally}      Press ENTER to keep exploring", 28, (110, 60, 20), (W // 2, 650), "center")
         self.buttons.append((s.get_rect(), "go"))
 
     # --------------------------------------------------------- victory
@@ -728,15 +915,18 @@ class Game:
             self.low.blit(big, big.get_rect(center=(x + 12, 112 + int(math.sin(self.t * 3 + i) * 3))))
         p = pygame.transform.scale_by(self.player_frames[0], 3)
         self.low.blit(p, (60, 20))
-        tk = pygame.transform.flip(pygame.transform.scale_by(self.toucan, 3), True, False)
+        tk = pygame.transform.flip(pygame.transform.scale_by(self.guide, 3), True, False)
         self.low.blit(tk, (210, 26))
         self.blit_low()
         s = self.screen
         draw_text(s, "MASTER ARCHAEOLOGIST!", 48, GOLD, (W // 2, 70), "center", px=2, shadow=INK)
         chunky_box(s, (240, 540, 800, 160), (255, 240, 195), light=WHITE)
-        draw_text(s, f"You opened the Lost Temple and found all {len(RELICS)} relics!", 34, INK, (W // 2, 580), "center")
-        draw_text(s, f"Stars: {self.stars}     Right on the first try: {self.right_first} of {self.answered}",
-                  32, INK, (W // 2, 622), "center")
+        draw_text(s, f"You opened the {self.w.goal} and found all {len(self.w.relics)} relics!", 34, INK,
+                  (W // 2, 580), "center")
+        draw_text(s, f"Stars: {self.stars}     Right on the first try: {self.right_first} of {self.answered}"
+                  f"     {self.w.secret.capitalize()}s: {len(self.groves_found)} of {len(self.w.groves)}"
+                  f"     Challenge relics: {sum(self.challenge_found)} of {len(self.challenge_found)}",
+                  30, INK, (W // 2, 620), "center")
         draw_text(s, "Press ENTER to play again", 28, (110, 60, 20), (W // 2, 662), "center")
         self.buttons.append((s.get_rect(), "again"))
 
