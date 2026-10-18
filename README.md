@@ -100,7 +100,7 @@ Each colored X is a different topic (3 questions per dig site):
 | Purple | Radius & Diameter | radius ↔ diameter, wheels in a row, circle inside a square* |
 | Orange | Measurement Units | big ↔ small units for length (in, ft, yd, cm, m), time (min, hr, days*), weight (oz, lb, g, kg) and capacity (qt, gal); yd↔in*; mixed units like "3 ft 5 in" or "2 hr 15 min"*; story problems that convert and then divide ("a 6 ft ribbon cut into 8 in pieces"), as Part A + Part B for Explorers |
 | Pink   | Times As Many & Equations | "30 is 3 times as many as 10" with a tape model, "9 times as much" vs "9 more than" (two-part), find the unknown in x + 14 = 52, 4 × n = 28, w = 4 × 7, 52 - x = 38* |
-| Lime   | Factors & Multiples | list all the factors of 36, factor pairs of 48 (typed as 4 × 12), is 7 a factor of 56?, first five multiples of 9, prime / composite / neither, common factors and multiples, story problems (chairs in equal rows, hot dogs and buns). Big numbers and trickier lists are Expert only*. |
+| White  | Factors & Multiples | list all the factors of 36, factor pairs of 48 (typed as 4 × 12), is 7 a factor of 56?, first five multiples of 9, prime / composite / neither, common factors and multiples, story problems (chairs in equal rows, hot dogs and buns). Big numbers and trickier lists are Expert only*. |
 
 | Teal ★ | Remainder Challenge (bonus) | quotient + remainder (47 ÷ 5 = 9 R 2) as Part A + B, how many left over, cartons you can fill vs. cartons you need, leftover units (50 in = 4 ft 2 in, 135 min = 2 hr 15 min) |
 
