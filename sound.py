@@ -1,9 +1,17 @@
 """Tiny chiptune sound effects synthesized at startup (no audio files needed)."""
 import array
+import math
+import random
 
 import pygame
 
 _sounds = {}
+_animals = {}
+_last_animal = None
+_ambient = None          # reserved channel so animal calls never cut off game sounds
+_rain_ch = None          # reserved channel for the looping rain
+_weather = {}
+animals_on = True
 
 NOTES = {"C4": 262, "E4": 330, "G4": 392, "A4": 440, "C5": 523, "D5": 587, "E5": 659,
          "G5": 784, "A5": 880, "C6": 1047, "E6": 1319, "G6": 1568, "low": 140, "lower": 110}
@@ -27,8 +35,18 @@ def init():
             return
         for name, seq in RECIPES.items():
             _sounds[name] = _build(seq, rate, channels)
+        for name, make in ANIMALS.items():
+            _animals[name] = _pack(make(rate), channels)
+        _weather["rain"] = _pack(_rain_loop(rate), channels, 0.12)
+        _weather["thunder"] = _pack(_thunder(rate), channels, 0.5)
+        global _ambient, _rain_ch
+        pygame.mixer.set_reserved(2)
+        _ambient = pygame.mixer.Channel(0)
+        _rain_ch = pygame.mixer.Channel(1)
     except pygame.error:
         _sounds.clear()  # no audio device: play silently
+        _animals.clear()
+        _weather.clear()
 
 
 def _build(seq, rate, channels, volume=0.22):
@@ -49,3 +67,199 @@ def play(name):
     s = _sounds.get(name)
     if s:
         s.play()
+
+
+# ------------------------------------------------------------ jungle animals
+def _seg(rate, dur, f0, f1=None, wave="sine", vib=(0, 0), am=(0, 0), noise=0.0):
+    """One gliding tone from f0 to f1 Hz, with optional vibrato, tremolo and breathiness."""
+    f1 = f0 if f1 is None else f1
+    n = int(rate * dur)
+    atk, rel = max(1, int(rate * 0.008)), max(1, int(rate * min(0.04, dur / 3)))
+    vr, vd = vib
+    ar, ad = am
+    out, phase = [], 0.0
+    for i in range(n):
+        t = i / rate
+        f = f0 + (f1 - f0) * i / n
+        if vd:
+            f *= 1 + vd * math.sin(2 * math.pi * vr * t)
+        phase = (phase + f / rate) % 1.0
+        if wave == "square":
+            v = 1.0 if phase < 0.5 else -1.0
+        elif wave == "saw":
+            v = 2 * phase - 1
+        else:
+            v = math.sin(2 * math.pi * phase)
+        if noise:
+            v = v * (1 - noise) + random.uniform(-1, 1) * noise
+        if ad:
+            v *= 1 - ad * (0.5 + 0.5 * math.sin(2 * math.pi * ar * t))
+        out.append(v * min(1.0, i / atk, (n - i) / rel))
+    return out
+
+
+def _gap(rate, dur):
+    return [0.0] * int(rate * dur)
+
+
+def _frog(rate):
+    ribbit = (_seg(rate, 0.06, 210, 250, "square", am=(70, 0.9)) + _gap(rate, 0.04)
+              + _seg(rate, 0.12, 250, 190, "square", am=(60, 0.9)))
+    return ribbit + _gap(rate, 0.3) + ribbit
+
+
+def _monkey(rate):
+    out = []
+    for k in range(3):    # ooh ooh ooh ...
+        out += _seg(rate, 0.12, 420 + k * 40, 620 + k * 40, "saw") + _gap(rate, 0.05)
+    for k in range(2):    # ... aah aah!
+        out += _seg(rate, 0.2, 950, 720, "saw", vib=(14, 0.03)) + _gap(rate, 0.06)
+    return out
+
+
+def _parrot(rate):
+    squawk = (_seg(rate, 0.06, 900, 1600, "saw", vib=(35, 0.06), noise=0.25)
+              + _seg(rate, 0.2, 1600, 950, "saw", vib=(35, 0.06), noise=0.25))
+    return squawk + _gap(rate, 0.14) + squawk
+
+
+def _songbird(rate):
+    out = []
+    for _ in range(5):
+        out += _seg(rate, 0.045, 2600, 3800) + _gap(rate, 0.03)
+    return out + _seg(rate, 0.18, 3500, 2300, vib=(30, 0.04))
+
+
+def _toucan(rate):
+    out = []
+    for _ in range(3):    # croaky "rrk rrk rrk"
+        out += _seg(rate, 0.11, 520, 430, "square", am=(48, 0.9)) + _gap(rate, 0.1)
+    return out
+
+
+def _elephant(rate):
+    return (_seg(rate, 0.1, 260, 470, "saw", noise=0.1)
+            + _seg(rate, 0.7, 470, 380, "saw", vib=(7, 0.04), noise=0.15))
+
+
+# ---------------------------------------------------- autumn hollow critters
+def _owl(rate):
+    hoo = _seg(rate, 0.28, 400, 350, vib=(5, 0.01), noise=0.05)
+    short = _seg(rate, 0.13, 390, 360, noise=0.05)
+    return hoo + _gap(rate, 0.25) + short + _gap(rate, 0.08) + short + _gap(rate, 0.08) + hoo
+
+
+def _crow(rate):
+    caw = _seg(rate, 0.22, 760, 560, "saw", vib=(25, 0.05), noise=0.35)
+    return caw + _gap(rate, 0.18) + caw + _gap(rate, 0.18) + caw
+
+
+def _cricket(rate):
+    out = []
+    for _ in range(3):    # chirp-chirp-chirp, pause
+        for _ in range(3):
+            out += _seg(rate, 0.035, 4300, 4200, am=(90, 0.8)) + _gap(rate, 0.02)
+        out += _gap(rate, 0.22)
+    return out
+
+
+def _wolf(rate):
+    return (_seg(rate, 0.35, 280, 560, vib=(5, 0.02))
+            + _seg(rate, 0.9, 560, 470, vib=(5, 0.03))
+            + _seg(rate, 0.35, 470, 300, vib=(5, 0.03)))
+
+
+def _ghost(rate):
+    # a friendly "oooOOOooo"
+    return (_seg(rate, 0.5, 230, 420, vib=(6, 0.04), noise=0.08, am=(3, 0.3))
+            + _seg(rate, 0.7, 420, 210, vib=(6, 0.04), noise=0.08, am=(3, 0.3)))
+
+
+def _cat(rate):
+    return (_seg(rate, 0.08, 420, 700, "saw")
+            + _seg(rate, 0.3, 700, 520, "saw", vib=(9, 0.03)))
+
+
+ANIMALS = {"frog": _frog, "monkey": _monkey, "parrot": _parrot,
+           "songbird": _songbird, "toucan": _toucan, "elephant": _elephant,
+           "owl": _owl, "crow": _crow, "cricket": _cricket, "wolf": _wolf,
+           "ghost": _ghost, "cat": _cat}
+
+
+def _pack(samples, channels, volume=0.2):
+    amp = 32767 * volume
+    buf = array.array("h")
+    for v in samples:
+        buf.extend([int(v * amp)] * channels)
+    return pygame.mixer.Sound(buffer=buf.tobytes())
+
+
+def animal(name=None, volume=1.0, pool=None):
+    """Play an animal call, picked at random from `pool` (default: all of them)
+    and never the same one twice in a row."""
+    global _last_animal
+    if not (animals_on and _animals):
+        return
+    if name is None:
+        name = random.choice([a for a in (pool or _animals) if a != _last_animal])
+    _last_animal = name
+    s = _animals[name]
+    s.set_volume(volume)
+    _ambient.play(s)
+
+
+def toggle_animals():
+    """Turn the background sounds (animals, rain and thunder) on or off."""
+    global animals_on
+    animals_on = not animals_on
+    if not animals_on and _ambient:
+        _ambient.stop()
+        _rain_ch.stop()
+    return animals_on
+
+
+# ---------------------------------------------------------------- weather
+def _rain_loop(rate, dur=2.0):
+    """Hissing pink-ish noise with the odd louder patter; loops seamlessly."""
+    out, lo = [], 0.0
+    for _ in range(int(rate * dur)):
+        w = random.uniform(-1, 1)
+        lo = lo * 0.6 + w * 0.4          # soften the hiss a little
+        v = lo * 0.7 + (random.uniform(-1, 1) if random.random() < 0.002 else 0)
+        out.append(max(-1.0, min(1.0, v)))
+    return out
+
+
+def _thunder(rate, dur=2.2):
+    """A deep rumble: heavily smoothed noise with a crack up front."""
+    out, lo, lo2 = [], 0.0, 0.0
+    n = int(rate * dur)
+    for i in range(n):
+        t = i / n
+        lo = lo * 0.985 + random.uniform(-1, 1) * 0.15
+        lo2 = lo2 * 0.9 + lo * 0.1
+        env = min(1.0, t * 40) * (1 - t) ** 1.6 * (0.7 + 0.3 * math.sin(t * 23))
+        crack = random.uniform(-1, 1) * max(0.0, 1 - t * 12) * 0.5
+        out.append(max(-1.0, min(1.0, (lo2 * 6 + crack) * env)))
+    return out
+
+
+def rain(level):
+    """Keep the rain loop playing at a volume matching how hard it's raining."""
+    snd = _weather.get("rain")
+    if not snd:
+        return
+    if not animals_on or level < 0.02:
+        if _rain_ch.get_busy():
+            _rain_ch.stop()
+        return
+    if not _rain_ch.get_busy():
+        _rain_ch.play(snd, loops=-1)
+    _rain_ch.set_volume(level)
+
+
+def thunder(volume=1.0):
+    snd = _weather.get("thunder")
+    if snd and animals_on:
+        snd.set_volume(volume)
+        snd.play()

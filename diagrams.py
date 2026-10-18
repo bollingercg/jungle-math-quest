@@ -272,6 +272,27 @@ def _tablet(low, d, reveal, t):
 
 
 def _units(low, d, reveal, t):
+    """A picture of the conversion fact (a yardstick for inches/feet/yards, a
+    clock, a weight, a jug...) over a tablet with the equation."""
+    fact = d.get("fact", "")
+    if not fact or any(w in fact for w in ("inch", "feet", "yard")):
+        labels = _yardstick(low)
+    else:
+        labels = [_label(fact, CX, AREA.y + 12, "midbottom", BLUE, 32)]
+        icon = next((fn for words, fn in _ICONS if any(w in fact for w in words)), None)
+        if icon:
+            labels += icon(low, CX, AREA.y + 28) or []
+    # equation tablet underneath
+    r = pygame.Rect(CX - 56, AREA.y + 46, 112, 44)
+    pygame.draw.rect(low, INK, r.inflate(2, 2))
+    pygame.draw.rect(low, C["stone_d"], r)
+    pygame.draw.rect(low, C["stone"], r.inflate(-4, -4))
+    if d.get("text"):
+        labels.append(_label(d["text"], CX, r.centery, "center", INK, 36))
+    return labels
+
+
+def _yardstick(low):
     """A yardstick made of 3 one-foot rulers, each with 12 inch ticks."""
     x0, y0, ppi = CX - 54, AREA.y + 14, 3       # 3 low-res pixels per inch
     labels = [_label("1 yard  =  3 feet  =  36 inches", CX, y0 - 2, "midbottom", BLUE, 30)]
@@ -285,13 +306,52 @@ def _units(low, d, reveal, t):
     pygame.draw.rect(low, INK, (x0 - 1, y0 - 1, 36 * ppi + 2, 14), 1)
     for foot in range(1, 3):
         pygame.draw.line(low, INK, (x0 + foot * 36, y0), (x0 + foot * 36, y0 + 11), 2)
-    # equation tablet underneath
-    r = pygame.Rect(CX - 56, AREA.y + 44, 112, 50)
-    pygame.draw.rect(low, INK, r.inflate(2, 2))
-    pygame.draw.rect(low, C["stone_d"], r)
-    pygame.draw.rect(low, C["stone"], r.inflate(-4, -4))
-    labels.append(_label(d["text"], CX, r.centery, "center", INK, 36))
     return labels
+
+
+def _clock(low, cx, cy):
+    pygame.draw.circle(low, INK, (cx, cy), 13)
+    pygame.draw.circle(low, (255, 250, 230), (cx, cy), 11)
+    for k in range(12):
+        a = k * math.pi / 6
+        low.set_at((int(cx + 9 * math.cos(a)), int(cy + 9 * math.sin(a))), INK)
+    pygame.draw.line(low, INK, (cx, cy), (cx, cy - 8))
+    pygame.draw.line(low, RED, (cx, cy), (cx + 5, cy + 2))
+
+
+def _weight(low, cx, cy):
+    for dx, w, big in ((-26, 22, True), (12, 12, False), (26, 12, False)):
+        h = 18 if big else 10
+        x, y = cx + dx - w // 2, cy + 11 - h
+        pygame.draw.polygon(low, INK, [(x + 2, y - 1), (x + w - 3, y - 1), (x + w, y + h), (x - 1, y + h)])
+        pygame.draw.polygon(low, (150, 150, 175), [(x + 3, y), (x + w - 4, y), (x + w - 1, y + h - 1),
+                                                   (x, y + h - 1)])
+        pygame.draw.circle(low, INK, (x + w // 2, y - 3), 3, 1)
+
+
+def _jug(low, cx, cy):
+    pygame.draw.rect(low, INK, (cx - 40, cy - 12, 22, 25))
+    pygame.draw.rect(low, (120, 200, 255), (cx - 39, cy - 6, 20, 18))
+    pygame.draw.rect(low, (230, 240, 255), (cx - 39, cy - 11, 20, 5))
+    pygame.draw.rect(low, INK, (cx - 18, cy - 8, 4, 10), 1)  # handle
+    for k in range(4):  # 4 quart cartons
+        x = cx - 4 + k * 12
+        pygame.draw.rect(low, INK, (x, cy - 4, 10, 17))
+        pygame.draw.rect(low, (255, 255, 255), (x + 1, cy - 3, 8, 15))
+        pygame.draw.rect(low, (60, 150, 255), (x + 1, cy + 3, 8, 4))
+
+
+def _meterstick(low, cx, cy):
+    x0, w = cx - 50, 100
+    pygame.draw.rect(low, INK, (x0 - 1, cy - 5, w + 2, 12))
+    for k in range(10):
+        pygame.draw.rect(low, ((255, 222, 0), (255, 150, 30))[k % 2], (x0 + k * 10, cy - 4, 10, 10))
+        pygame.draw.line(low, INK, (x0 + k * 10 + 5, cy - 4), (x0 + k * 10 + 5, cy - 2))
+    return [_label("100 cm", cx, cy + 7, "midtop", INK, 26)]
+
+
+_ICONS = [(("hour", "minute"), _clock), (("pound", "ounce", "gram"), _weight),
+          (("gallon", "quart"), _jug), (("meter",), _meterstick)]
 
 
 # ------------------------------------------------------------ tape models
