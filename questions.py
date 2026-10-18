@@ -1,9 +1,13 @@
 """Question generators for Jungle Relic Quest.
 
-Every question has a whole-number answer so it can be typed on the keypad.
+Most questions have a whole-number answer typed on the keypad. Factors &
+multiples questions can also be a list of numbers, a list of factor pairs, or
+a choice (yes / no, prime / composite / neither): see Question.kind.
 Level 1 = Explorer (easier), level 2 = Expert (harder).
 """
+import os
 import random
+import re
 from dataclasses import dataclass, field
 
 
@@ -11,14 +15,21 @@ from dataclasses import dataclass, field
 class Question:
     topic: str
     prompt: str
-    answer: int
+    answer: object        # int; "yes" / "prime"... for a choice; frozenset for list and pairs
     unit: str = ""
     hint: str = ""
     explain: str = ""
     diagram: dict = field(default_factory=dict)
+    kind: str = "number"  # number | list | pairs | choice
+    choices: tuple = ()   # the buttons for a choice question
+    shown: str = ""       # how to write the answer out, if not just str(answer)
+
+    @property
+    def answer_text(self):
+        return self.shown or str(self.answer)
 
 
-TOPICS = ("division", "perimeter", "area", "radius", "units", "equations")
+TOPICS = ("division", "perimeter", "area", "radius", "units", "equations", "factors")
 # Bonus topic for the Challenge Relic dig sites (never in the final mixed challenge).
 CHALLENGE_TOPIC = "remainders"
 
@@ -29,6 +40,7 @@ TOPIC_INFO = {
     "radius": ("Radius & Diameter", "Radius: center to edge. Diameter: all the way across. Diameter = 2 x radius!"),
     "units": ("Measurement Units", "Big unit to small unit: MULTIPLY. Small unit to big unit: DIVIDE! 1 ft = 12 in, 1 hr = 60 min, 1 lb = 16 oz, 1 gal = 4 qt."),
     "equations": ("Times As Many & Equations", "'Times as many' means MULTIPLY. 'More than' means ADD. A letter like x stands for the unknown number!"),
+    "factors": ("Factors & Multiples", "Factors go INTO a number. Multiples come OUT of a number when you multiply it."),
     "remainders": ("Remainder Challenge", "Sometimes things don't split evenly! The REMAINDER is what's left over. It is always smaller than the number you divide by."),
 }
 
@@ -819,8 +831,132 @@ def equations(level, rng=random):
     )
 
 
+# ----------------------------------------------------- factors & multiples
+# The problems live in factors-multiples-problems.md, so new ones can be added there.
+BANK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factors-multiples-problems.md")
+# The bigger numbers and trickier lists are for Expert rank only.
+EXPERT_ONLY = {"fac-04", "fac-05", "pair-03", "mul-03", "pc-04", "pc-05", "com-02", "word-02", "word-04"}
+CHOICES = {"yes_no": ("yes", "no"), "prime_composite": ("prime", "composite", "neither")}
+_PAIR = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.I)
+
+
+def _nums(text):
+    return [int(v) for v in re.findall(r"\d+", text.replace(",", ""))] if text else []
+
+
+def _pair_set(text):
+    """'1 × 20, 10 x 2' -> {(1, 20), (2, 10)}, or None if a chunk isn't a pair."""
+    chunks = [c for c in re.split(r"[,;]", text) if c.strip()]
+    pairs = [_PAIR.fullmatch(c.strip()) for c in chunks]
+    if not pairs or not all(pairs):
+        return None
+    return frozenset(tuple(sorted((int(m[1]), int(m[2])))) for m in pairs)
+
+
+def _list_set(text):
+    return frozenset(int(v) for v in re.findall(r"\d+", text))
+
+
+def _tablet_text(cat, q):
+    """A few words for the stone tablet that point at what to think about."""
+    n = re.findall(r"\d+", q)
+    if cat == "factors_list":
+        return f"Factors of {n[0]}"
+    if cat == "factor_pairs":
+        return f"? × ? = {n[0]}"
+    if cat == "is_factor":
+        return f"{n[1]} ÷ {n[0]} = ?"
+    if cat == "is_multiple":
+        return f"{n[0]} ÷ {n[1]} = ?"
+    if cat == "multiples_list":
+        return f"{n[0]}, {2 * int(n[0])}, ..." if len(n) == 1 else f"{n[0]} × ? = ?"
+    if cat == "prime_composite":
+        return f"{n[0]} = ? × ?" if len(n) == 1 else f"Primes: {n[0]} to {n[1]}"
+    if cat == "common":
+        return f"{n[0]} and {n[1]}"
+    return "Factor or multiple?"
+
+
+def load_bank(path=BANK_FILE):
+    """Parse the problem bank: '### id' headings, each followed by '- key: value' lines."""
+    problems, cur = [], None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("### "):
+                cur = {"id": line[4:].strip()}
+                problems.append(cur)
+            elif cur is not None and line.startswith("- ") and ":" in line:
+                key, value = line[2:].split(":", 1)
+                cur[key.strip()] = value.strip()
+            elif line.startswith("## "):
+                cur = None
+    bank = []
+    for p in problems:
+        kind, ans, shown, choices = p["answer_type"], p["answer"], "", ()
+        if kind == "number":
+            answer, kind = int(ans.replace(",", "")), "number"
+        elif kind in CHOICES:
+            answer, choices, kind, shown = ans.lower(), CHOICES[kind], "choice", ans.upper()
+        elif kind == "pairs":
+            answer, shown = _pair_set(ans), ans
+        else:
+            answer, kind, shown = _list_set(ans), "list", ans
+        bank.append((p["id"], Question(
+            "factors", p["question"], answer, "", p.get("hint", ""),
+            p.get("explain") or f"The answer is {shown or answer}.",
+            {"kind": "tablet", "text": _tablet_text(p["category"], p["question"])},
+            kind, choices, shown)))
+    return bank
+
+
+BANK = load_bank()
+_decks = {}
+
+
+def factors(level, rng=random):
+    """Deal from a shuffled deck so problems don't repeat until they've all been seen."""
+    deck = _decks.get(level)
+    if not deck:
+        deck = _decks[level] = [q for pid, q in BANK if level == 2 or pid not in EXPERT_ONLY]
+        rng.shuffle(deck)
+    return deck.pop()
+
+
+def check(q, text):
+    """True / False for the player's answer, or None if it can't be read (try again, no penalty)."""
+    text = text.strip()
+    if q.kind == "choice":
+        word = text.lower()
+        return next((c == q.answer for c in q.choices if word in (c, c[0])), None)
+    if q.kind == "pairs":
+        got = _pair_set(text)
+        return None if got is None else got == q.answer
+    if q.kind == "list":
+        return _list_set(text) == q.answer if _nums(text) else None
+    return int(text) == q.answer if text.isdigit() else None
+
+
+def feedback(q, text):
+    """For a wrong list answer: which numbers don't belong, and how many are missing."""
+    if q.kind == "list":
+        got, name, fmt = _list_set(text), "number", str
+    elif q.kind == "pairs":
+        got, name, fmt = _pair_set(text) or frozenset(), "pair", lambda p: f"{p[0]} × {p[1]}"
+    else:
+        return ""
+    extra = sorted(got - q.answer)
+    missing = len(q.answer - got)
+    parts = []
+    if extra:
+        parts.append(f"{', '.join(fmt(v) for v in extra)} {'does' if len(extra) == 1 else 'do'} not belong.")
+    if missing:
+        parts.append(f"You're missing {missing} {name}{'s' if missing != 1 else ''}.")
+    return " ".join(parts)
+
+
 GENERATORS = {"division": division, "perimeter": perimeter, "area": area, "radius": radius,
-              "units": units, "equations": equations, "remainders": remainders}
+              "units": units, "equations": equations, "factors": factors, "remainders": remainders}
 
 
 def make_questions(topic, level, n, rng=random):
@@ -830,8 +966,9 @@ def make_questions(topic, level, n, rng=random):
     """
     groups, seen = [], set()
     count = attempts = 0
+    order = rng.sample(TOPICS, len(TOPICS))  # which topics a short final challenge gets
     while count < n:
-        t = topic or TOPICS[len(groups) % len(TOPICS)]
+        t = topic or order[len(groups) % len(order)]
         made = GENERATORS[t](level, rng)
         group = made if isinstance(made, list) else [made]
         attempts += 1

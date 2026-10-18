@@ -1,7 +1,7 @@
 # Jungle Relic Quest
 
 A blocky pixel-art math adventure for 4th graders. Explore the jungle as an
-archaeologist, dig at the X marks, and answer math questions to unearth 12
+archaeologist, dig at the X marks, and answer math questions to unearth 14
 ancient relics. Find them all to open the Lost Temple for the final challenge!
 
 ## Play
@@ -13,6 +13,8 @@ ancient relics. Find them all to open the Lost Temple for the final challenge!
 - **Left / Right** (title screen) – pick a world
 - **Arrow keys** – walk
 - **Number keys + Enter** (or click the keypad) – answer
+- **Comma / Space** – between numbers in a list answer; **X** – the × in a factor pair
+- **Y / N**, **P / C / N** (or click) – yes / no and prime / composite / neither questions
 - **H** – ask Professor Tuki for a hint
 - **Esc** – leave a dig site / back to menu / quit (from the title screen)
 - **F11** – fullscreen
@@ -54,7 +56,7 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
   corn maze, pumpkin patches lit by flickering jack-o'-lanterns, a hay-bale
   farm with a scarecrow, and a leaf-strewn creek, while fall leaves drift
   down and bats flap past. Professor Hoot (an owl in a witch's hat) guides you
-  to 12 autumn relics (candy corn, a witch's broomstick, a bubbling
+  to 14 autumn relics (candy corn, a witch's broomstick, a bubbling
   cauldron...) that unlock the Old Hollow Manor, where a friendly ghost
   floats about. Owls, crows, crickets and a far-off wolf call from the woods.
   The hidden hollows hold trick-or-treat pails full of candy.
@@ -98,6 +100,7 @@ Each colored X is a different topic (3 questions per dig site):
 | Purple | Radius & Diameter | radius ↔ diameter, wheels in a row, circle inside a square* |
 | Orange | Measurement Units | big ↔ small units for length (in, ft, yd, cm, m), time (min, hr, days*), weight (oz, lb, g, kg) and capacity (qt, gal); yd↔in*; mixed units like "3 ft 5 in" or "2 hr 15 min"*; story problems that convert and then divide ("a 6 ft ribbon cut into 8 in pieces"), as Part A + Part B for Explorers |
 | Pink   | Times As Many & Equations | "30 is 3 times as many as 10" with a tape model, "9 times as much" vs "9 more than" (two-part), find the unknown in x + 14 = 52, 4 × n = 28, w = 4 × 7, 52 - x = 38* |
+| Lime   | Factors & Multiples | list all the factors of 36, factor pairs of 48 (typed as 4 × 12), is 7 a factor of 56?, first five multiples of 9, prime / composite / neither, common factors and multiples, story problems (chairs in equal rows, hot dogs and buns). Big numbers and trickier lists are Expert only*. |
 
 | Teal ★ | Remainder Challenge (bonus) | quotient + remainder (47 ÷ 5 = 9 R 2) as Part A + B, how many left over, cartons you can fill vs. cartons you need, leftover units (50 in = 4 ft 2 in, 135 min = 2 hr 15 min) |
 
@@ -107,11 +110,18 @@ Each colored X is a different topic (3 questions per dig site):
 
 Remainder problems only appear at the 2 bonus **Challenge Relic** dig sites in
 each world, marked with a teal X and a little gold star. They're optional
-(the temple / manor opens with the 12 regular relics), and the HUD tracks them
+(the temple / manor opens with the 14 regular relics), and the HUD tracks them
 in the two small slots at the top right. Many of the problems come from
 `division-unit-conversion-problems.md`.
 
 Two-part problems show up as Part A then Part B.
+
+Factors & Multiples problems come straight from `factors-multiples-problems.md`;
+add a problem there (same format) and it shows up in the game. List answers
+can be typed in any order, and pairs either way round (4 × 5 or 5 × 4). A wrong
+list says which numbers don't belong and how many are missing, and keeps what
+you typed so you can fix it. Yes / no questions show the answer after one try,
+since a second guess would give it away.
 
 A wrong answer gets a hint (and the diagram shows a visual hint); a second
 wrong answer shows the answer with a worked explanation. Stars are earned for
@@ -122,7 +132,8 @@ answers right on the first try.
 - `game.py` – game loop, map, challenge, and celebration screens
 - `sky.py` – weather and the day / night cycle
 - `worlds.py` – the overworld maps (jungle and Autumn Hollow), their relics and flavor text
-- `questions.py` – question generators (easy to tweak number ranges here)
+- `questions.py` – question generators (easy to tweak number ranges here), and
+  the loader and answer checker for `factors-multiples-problems.md`
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost

@@ -2,7 +2,8 @@
 
 Explore the jungle (or spooky Autumn Hollow) as an archaeologist, dig at the
 X marks, and answer math questions (division, perimeter, area, radius &
-diameter, inches/feet/yards, times-as-many & equations) to unearth 12 relics.
+diameter, measurement units, times-as-many & equations, factors & multiples)
+to unearth the lost relics.
 Find them all to open the Lost Temple (or the Old Hollow Manor)!
 """
 import json
@@ -19,7 +20,7 @@ import diagrams
 import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
-from questions import CHALLENGE_TOPIC, TOPIC_INFO, make_questions
+from questions import CHALLENGE_TOPIC, TOPIC_INFO, TOPICS, check, feedback, make_questions
 from worlds import WORLDS
 
 W, H = 1280, 720
@@ -184,6 +185,13 @@ class Challenge:
         self.show_hint = False
         self.shake = 0
         self.praise = random.choice(PRAISE)
+        self.note = ""               # what was wrong with the last answer (list answers)
+        self.ruled_out = set()       # choice buttons already tried
+
+    @property
+    def max_tries(self):
+        # a yes / no question would give the answer away on the second try
+        return 1 if len(self.q.choices) == 2 else 2
 
     @property
     def q(self):
@@ -353,6 +361,8 @@ class Game:
             self.level = d["level"] if d["level"] in (1, 2) else 1
             self.reset()
             found, challenge_found = [bool(v) for v in d["found"]], [bool(v) for v in d["challenge_found"]]
+            # new relics are added at the end: an older save just hasn't found them yet
+            found += [False] * (len(w.relics) - len(found))
             if len(found) != len(w.relics) or len(challenge_found) != len(w.challenge_relics):
                 raise ValueError("save doesn't match this world")
             self.found, self.challenge_found = found, challenge_found
@@ -567,8 +577,8 @@ class Game:
             self.button((462, 470, 356, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 34)
         draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S", 26,
                   (200, 220, 255), (W // 2, 580), "center")
-        draw_text(self.screen, "Division  *  Perimeter  *  Area  *  Radius  *  Measurement Units  *  Equations",
-                  28, WHITE, (W // 2, 650), "center", shadow=INK)
+        draw_text(self.screen, "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "") for t in TOPICS),
+                  26, WHITE, (W // 2, 650), "center", shadow=INK)
 
     # ------------------------------------------------------------- map
     def event_map(self, e):
@@ -932,22 +942,26 @@ class Game:
         s = self.screen
         pygame.draw.rect(s, (40, 30, 80), (0, 0, W, MAP_Y * SCALE))
         pygame.draw.rect(s, GOLD, (0, MAP_Y * SCALE - 4, W, 4))
-        draw_text(s, "RELICS", 30, GOLD, (14, 28))
         for i, img in enumerate(self.relic_imgs):
             big = pygame.transform.scale_by(img, 3)
-            x = 108 + i * 48
-            chunky_box(s, (x - 2, 10, 46, 58), (70, 55, 120) if self.found[i] else (25, 20, 45),
+            x = 12 + i * 44
+            chunky_box(s, (x, 10, 42, 58), (70, 55, 120) if self.found[i] else (25, 20, 45),
                        border=TOPIC_COLOR[self.w.relics[i][2]])
             if self.found[i]:
                 s.blit(big, big.get_rect(center=(x + 21, 39)))
             else:
                 draw_text(s, "?", 32, (90, 80, 140), (x + 21, 39), "center")
         legend = [("Division", "division"), ("Perimeter", "perimeter"), ("Area", "area"),
-                  ("Radius", "radius"), ("Units", "units"), ("Equations", "equations")]
-        for k, (name, topic) in enumerate(legend):
-            x, y = 692 + (k % 3) * 108, 14 + (k // 3) * 30
-            pygame.draw.rect(s, TOPIC_COLOR[topic], (x, y + 4, 14, 14))
-            draw_text(s, name, 24, WHITE, (x + 20, y + 1))
+                  ("Radius", "radius"), ("Units", "units"), ("Equations", "equations"),
+                  ("Factors", "factors")]
+        x = 12 + len(self.relic_imgs) * 44 + 8
+        for col in range(4):             # 4 columns, each as wide as its longest name
+            names = legend[col::4]
+            for row, (name, topic) in enumerate(names):
+                y = 14 + row * 30
+                pygame.draw.rect(s, TOPIC_COLOR[topic], (x, y + 4, 12, 12))
+                draw_text(s, name, 22, WHITE, (x + 16, y + 1))
+            x += 16 + max(render(n, 22, WHITE).get_width() for n, _ in names) + 10
         s.blit(pygame.transform.scale_by(self.star, 3), (1022, 8))
         draw_text(s, f"x {self.stars}", 34, WHITE, (1064, 12))
         s.blit(pygame.transform.scale_by(self.grove_icon, 3), (1026, 46))
@@ -980,9 +994,17 @@ class Game:
         if ch.state != "ask":
             self.next_question()
             return
-        if not ch.input:
+        if not ch.input.strip():
             return
-        if int(ch.input) == ch.q.answer:
+        right = check(ch.q, ch.input)
+        if right is None:            # can't read it: show how to write it, no penalty
+            ch.shake = 0.4
+            sound.play("bump")
+            ch.note = ("Write each pair like 4 × 5 (press X for ×), with commas between pairs."
+                       if ch.q.kind == "pairs" else "Type numbers with commas between them.")
+            return
+        ch.note = ""
+        if right:
             ch.state = "right"
             if ch.tries == 0:
                 ch.first_try += 1
@@ -994,9 +1016,13 @@ class Game:
             ch.tries += 1
             ch.shake = 0.4
             sound.play("wrong")
-            if ch.tries == 1:
+            if ch.q.kind == "choice":
+                ch.ruled_out.add(ch.input)
+            if ch.tries < ch.max_tries:
                 ch.show_hint = True
-                ch.input = ""
+                ch.note = feedback(ch.q, ch.input)
+                if ch.q.kind not in ("list", "pairs"):   # a long list is kept, to fix up
+                    ch.input = ""
             else:
                 ch.state = "reveal"
                 self.answered += 1
@@ -1030,33 +1056,56 @@ class Game:
             self.particles.burst(160, 70, 200, speed=4)
 
     def event_challenge(self, e):
-        ch = self.challenge
+        ch, q = self.challenge, self.challenge.q
+        listy = q.kind in ("list", "pairs")
         action = self.clicked_button(e)
         if e.type == pygame.KEYDOWN:
+            key = e.unicode.lower()
             if e.key == pygame.K_ESCAPE:
                 action = "leave"
-            elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+            elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) or (e.key == pygame.K_SPACE and not listy):
                 action = "go"
             elif e.key == pygame.K_BACKSPACE:
                 action = "del"
             elif e.key == pygame.K_h:
                 action = "hint"
-            elif e.unicode.isdigit():
-                action = e.unicode
+            elif q.kind == "choice":
+                if key.isdigit() and 1 <= int(key) <= len(q.choices):
+                    action = ("pick", q.choices[int(key) - 1])
+                else:
+                    action = next((("pick", c) for c in q.choices if key and c[0] == key), None)
+            elif listy and (key == "," or e.key == pygame.K_SPACE):
+                action = "sep"
+            elif q.kind == "pairs" and key in ("x", "*"):
+                action = "times"
+            elif key.isdigit():
+                action = key
         if action is None:
             return
+        asking = ch.state == "ask"
         if action == "leave":
             self.scene = "map"
             self.say("No worries! Come back to this dig site whenever you're ready.", 3)
         elif action == "go":
             self.submit()
-        elif action == "hint" and ch.state == "ask":
+        elif action == "hint" and asking:
             ch.show_hint = True
             sound.play("click")
-        elif ch.state == "ask" and action == "del":
-            ch.input = ch.input[:-1]
+        elif isinstance(action, tuple):
+            if asking and action[1] not in ch.ruled_out:
+                ch.input = action[1]
+                self.submit()
+        elif asking and action == "del":
+            # a separator (", " or " × ") goes in one press
+            ch.input = ch.input.rstrip()[:-1].rstrip() if ch.input.endswith(" ") else ch.input[:-1]
             sound.play("click")
-        elif ch.state == "ask" and len(action) == 1 and action.isdigit() and len(ch.input) < 5:
+        elif asking and action in ("sep", "times"):
+            text = ch.input.rstrip()
+            if text and text[-1].isdigit():
+                ch.input = text + (", " if action == "sep" else " × ")
+                sound.play("click")
+        elif asking and len(action) == 1 and action.isdigit() and q.kind != "choice" \
+                and len(ch.input) < (5 if q.kind == "number" else 60):
             ch.input += action
             sound.play("click")
 
@@ -1069,9 +1118,11 @@ class Game:
         if ch.state == "right":
             return f"{ch.praise}  {q.explain}"
         if ch.state == "reveal":
-            return f"Good try! The answer is {q.answer}{' ' + q.unit if q.unit else ''}.  {q.explain}"
-        if ch.tries == 1:
-            return f"Not quite - try again! HINT: {q.hint}"
+            return f"Good try! The answer is {q.answer_text}{' ' + q.unit if q.unit else ''}.  {q.explain}"
+        if ch.tries:
+            return f"Not quite - try again! {ch.note + ' ' if ch.note else ''}HINT: {q.hint}"
+        if ch.note:
+            return ch.note
         if ch.show_hint:
             return f"HINT: {q.hint}"
         return TOPIC_INFO[q.topic][1]
@@ -1105,27 +1156,64 @@ class Game:
         draw_text(s, f"{self.w.guide} says:", 24, (120, 60, 20), (182, 500))
         draw_wrapped(s, self.bubble_text(), 28, INK, 182, 528, 434, gap=3)
 
-        # question
-        draw_wrapped(s, q.prompt, 40, INK, 668, 108, 580, gap=8)
+        # question (long story problems get a smaller font so they stay above the answer)
+        size = next(sz for sz in (40, 34, 30)
+                    if len(wrap(q.prompt, sz, 580)) * (render("Ag", sz, INK).get_height() + 8) <= 170
+                    or sz == 30)
+        draw_wrapped(s, q.prompt, size, INK, 668, 108, 580, gap=8)
 
-        # answer box
+        asking = ch.state == "ask"
         sx = int(math.sin(ch.shake * 60) * 10) if ch.shake else 0
-        box = pygame.Rect(668 + sx, 316, 320, 76)
+        if q.kind == "choice":
+            self.draw_choices(sx)
+        else:
+            self.draw_answer_box(sx)
+        if ch.state == "right":
+            draw_text(s, "CORRECT!", 34, (0, 150, 60), (W - 40, 310), "bottomright", px=1)
+
+        # side column: list separators, hint, stars, leave
+        y = 412
+        if q.kind in ("list", "pairs"):
+            self.button((1020, y, 104, 58), ",", (255, 238, 150), "sep", 48, asking)
+            if q.kind == "pairs":
+                self.button((1136, y, 104, 58), "×", (255, 238, 150), "times", 44, asking)
+            y += 66
+        self.button((1020, y, 220, 58), "HINT (H)", (120, 210, 255), "hint", 32,
+                    asking and not ch.show_hint)
+        draw_text(s, "Stars here:", 26, INK, (1024, y + 80))
+        for k in range(ch.first_try):
+            s.blit(pygame.transform.scale_by(self.star, 3), (1024 + k * 40, y + 108))
+        if not asking and y == 412:
+            draw_text(s, "Press ENTER", 28, INK, (1024, 580))
+        self.button((1020, 610, 220, 50), "Leave (Esc)", (200, 190, 220), "leave", 26)
+
+    def draw_answer_box(self, sx):
+        """Typed answers: one number, or a list of numbers / factor pairs, plus the keypad."""
+        ch, q, s = self.challenge, self.challenge.q, self.screen
+        listy = q.kind in ("list", "pairs")
+        box = pygame.Rect(668 + sx, 316, 572 if listy else 320, 76)
         fill = {"right": (150, 255, 160), "reveal": (255, 220, 150)}.get(ch.state, WHITE)
         chunky_box(s, box, fill)
-        shown = str(q.answer) if ch.state == "reveal" else ch.input
+        shown = q.answer_text if ch.state == "reveal" else ch.input
         cursor = "_" if ch.state == "ask" and int(self.t * 2) % 2 == 0 else ""
-        draw_text(s, shown + cursor, 40, INK, (box.x + 18, box.centery), "midleft", px=2)
-        draw_text(s, q.unit, 40, INK, (box.right + 14, box.centery), "midleft")
-        if ch.state == "right":
-            draw_text(s, "CORRECT!", 34, (0, 150, 60), (box.right + 14, box.y - 4), "bottomleft", px=1)
+        if listy:
+            room = box.w - 36
+            size = 40 if render(shown + "_", 40, INK).get_width() <= room else 32
+            while shown and render(shown + "_", size, INK).get_width() > room:
+                shown = shown[1:]        # very long lists: show the end you're typing
+            draw_text(s, shown + cursor, size, INK, (box.x + 18, box.centery), "midleft")
+            tip = ("Pairs like 4 × 5 (X key for ×), commas between pairs. Any order!"
+                   if q.kind == "pairs" else "Use commas (or SPACE) between numbers. Any order!")
+            draw_text(s, tip, 24, (110, 60, 20), (box.x + 4, box.bottom + 2))
+        else:
+            draw_text(s, shown + cursor, 40, INK, (box.x + 18, box.centery), "midleft", px=2)
+            draw_text(s, q.unit, 40, INK, (box.right + 14, box.centery), "midleft")
 
-        # keypad
         asking = ch.state == "ask"
         keys = ["7", "8", "9", "4", "5", "6", "1", "2", "3", "del", "0", "go"]
         for k, key in enumerate(keys):
             r, c = divmod(k, 3)
-            rect = (668 + c * 112, 412 + r * 66, 104, 58)
+            rect = (668 + c * 112, 420 + r * 64, 104, 56) if listy else (668 + c * 112, 412 + r * 66, 104, 58)
             if key == "go":
                 label = "NEXT" if not asking else "GO!"
                 self.button(rect, label, (40, 235, 140), "go", 34)
@@ -1134,15 +1222,26 @@ class Game:
             else:
                 self.button(rect, key, (255, 238, 150), key, 44, asking)
 
-        # side column: hint, stars, leave
-        self.button((1020, 412, 220, 58), "HINT (H)", (120, 210, 255), "hint", 32,
-                    asking and not ch.show_hint)
-        draw_text(s, "Stars here:", 26, INK, (1024, 492))
-        for k in range(ch.first_try):
-            s.blit(pygame.transform.scale_by(self.star, 3), (1024 + k * 40, 522))
+    def draw_choices(self, sx):
+        """Yes / no and prime / composite / neither: one big button per answer."""
+        ch, q, s = self.challenge, self.challenge.q, self.screen
+        asking = ch.state == "ask"
+        n, gap = len(q.choices), 16
+        bw = (572 - gap * (n - 1)) // n
+        for k, c in enumerate(q.choices):
+            rect = pygame.Rect(668 + k * (bw + gap) + sx, 316, bw, 80)
+            label, size = c.upper(), 44 if n == 2 else 34
+            if asking:
+                self.button(rect, label, (255, 238, 150), ("pick", c), size, c not in ch.ruled_out)
+            else:                    # show the right answer in green
+                fill = (150, 255, 160) if c == q.answer else (150, 150, 170)
+                chunky_box(s, rect.move(0, 4), INK)
+                chunky_box(s, rect, fill, light=WHITE)
+                draw_text(s, label, size, INK, rect.center, "center")
+        keys = " / ".join(c[0].upper() for c in q.choices)
+        draw_text(s, f"Click an answer, or press {keys}", 26, (110, 60, 20), (668, 410))
         if not asking:
-            draw_text(s, "Press ENTER", 28, INK, (1024, 580))
-        self.button((1020, 610, 220, 50), "Leave (Esc)", (200, 190, 220), "leave", 26)
+            self.button((668, 490, 328, 70), "NEXT  (Enter)", (40, 235, 140), "go", 36)
 
     # ----------------------------------------------------------- relic
     def event_relic(self, e):
@@ -1213,10 +1312,12 @@ class Game:
 
     def draw_victory(self):
         self.draw_rays(160, 70, [(255, 222, 0), (255, 150, 30)])
+        step = (LW - 16) / len(self.relic_imgs)
         for i, img in enumerate(self.relic_imgs):
             big = pygame.transform.scale_by(img, 2)
-            x = 8 + i * 25
-            self.low.blit(big, big.get_rect(center=(x + 12, 112 + int(math.sin(self.t * 3 + i) * 3))))
+            x = 8 + i * step + step / 2
+            y = 106 + (i % 2) * 9 + int(math.sin(self.t * 3 + i) * 3)  # staggered so they fit
+            self.low.blit(big, big.get_rect(center=(x, y)))
         p = pygame.transform.scale_by(self.player_frames[0], 3)
         self.low.blit(p, (60, 20))
         tk = pygame.transform.flip(pygame.transform.scale_by(self.guide, 3), True, False)

@@ -825,6 +825,26 @@ RELIC_ROWS["spellbook"] = [
     "pPPPPPPPPpW",
     ".pppppppppK",
 ]
+RELIC_ROWS["lantern"] = [
+    "....KK....",
+    "...K..K...",
+    "..LLLLLL..",
+    ".LOYYYYOL.",
+    ".LYWYYYYL.",
+    ".LYYOOYYL.",
+    ".LYYYYYYL.",
+    ".LOYYYYOL.",
+    "..LLLLLL..",
+    "...LLLL...",
+]
+RELIC_ROWS["key"] = [
+    ".yYYy.......",
+    "Y.WyY.......",
+    "Y...YYYYYYYY",
+    "Y...yyyyyyYy",
+    ".yYYy...Yy.Y",
+    "........y...",
+]
 CHALLENGE_RELICS = [("watch", "Silver Pocket Watch"), ("spellbook", "Enchanted Spellbook")]
 
 RELICS = [  # (key, name, topic)
@@ -840,4 +860,6 @@ RELICS = [  # (key, name, topic)
     ("candle", "Spooky Tall Candle", "units"),
     ("cauldron", "Bubbling Cauldron", "equations"),
     ("maplecrown", "Maple Leaf Crown", "equations"),
+    ("lantern", "Haunted Lantern", "factors"),
+    ("key", "Golden Skeleton Key", "factors"),
 ]
