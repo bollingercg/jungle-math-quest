@@ -61,6 +61,15 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
   floats about. Owls, crows, crickets and a far-off wolf call from the woods.
   The hidden hollows hold trick-or-treat pails full of candy.
 
+## A new map every game
+
+Every new game draws a brand-new map for its world: the river winds a
+different way, the landmarks and clearings move around, trails link them up
+(with bridges over the water), and the dig sites, treasure chests and secret
+groves land in new spots. Everything is always reachable from camp. A saved
+game remembers its map, so **CONTINUE** brings you back to the same one.
+(Games saved before maps were random continue on the original hand-drawn map.)
+
 ## Secret groves
 
 Each world is 68 × 42 tiles (about 4 × 4 screens), and the view scrolls with you.
@@ -68,11 +77,11 @@ Two see-through layers of leaves hang between you and the ground; they slide
 past faster than the ground as you walk (the nearer layer fastest), so the
 forest feels deep.
 
-Each world also has two special areas, each with a dig site: the jungle has
-a reedy **marsh** with a boardwalk out over a pond and a **ruined temple** full
-of broken pillars and stone idols; Autumn Hollow has a **graveyard** behind an
-iron fence (with its own friendly ghost) and a **pumpkin patch** with a
-prize-winning giant pumpkin.
+Each world also has its special areas: the jungle has a reedy **marsh**
+with deep pools and a **ruined temple** full of broken pillars and stone idols;
+Autumn Hollow has a **corn maze**, a **graveyard** behind an iron fence (with
+its own friendly ghost), a **pumpkin patch** with a prize-winning giant
+pumpkin, and a hay-bale **farm**.
 Big clumps of leafy canopy hide 8 secret groves: trails, dig sites and treasure
 chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
 leaves part so you can see. Watch for a golden glint through the leaves of a
@@ -131,7 +140,8 @@ answers right on the first try.
 
 - `game.py` – game loop, map, challenge, and celebration screens
 - `sky.py` – weather and the day / night cycle
-- `worlds.py` – the overworld maps (jungle and Autumn Hollow), their relics and flavor text
+- `worlds.py` – the worlds (jungle and Autumn Hollow): original hand-drawn maps, relics and flavor text
+- `mapgen.py` – draws a fresh random map for each new game
 - `questions.py` – question generators (easy to tweak number ranges here), and
   the loader and answer checker for `factors-multiples-problems.md`
 - `diagrams.py` – pixel diagrams for each question type

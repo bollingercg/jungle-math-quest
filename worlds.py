@@ -1,4 +1,6 @@
-"""The overworld maps you can explore: the steamy jungle and Autumn Hollow.
+"""The overworlds you can explore: the steamy jungle and Autumn Hollow.
+Each new game gets a freshly generated map (mapgen.py) in the same legend as
+the original hand-drawn maps below.
 
 Map legend (shared by both worlds):
     T tree   . grass   , flowers / leaf pile   : trail   ~ water   = bridge
@@ -12,6 +14,7 @@ Each canopy map uses one letter per secret grove; '.' means open sky.
 """
 import art
 import autumn
+import mapgen
 from art import TILE
 
 JUNGLE_LEAF = [
@@ -26,11 +29,30 @@ JUNGLE_LEAF = [
 ]
 
 
+LAYOUT = ("map", "canopy", "site_relic", "challenge_sites", "map_chest", "ghosts")
+
+
 class World:
-    """One explorable overworld: its map, relics, art and flavor text."""
+    """One explorable overworld: its map, relics, art and flavor text.
+    The map written out below is the original hand-drawn one; every new game
+    gets its own procedurally generated map instead (see generate)."""
 
     def __init__(self, **kw):
         self.__dict__.update(kw)
+        self.classic = {k: kw.get(k, []) for k in LAYOUT}
+        self.generate(None)
+
+    def generate(self, seed):
+        """Lay out the map for a game: a fresh random map drawn from `seed`, or
+        the hand-drawn map for None (games saved before maps were random)."""
+        if seed is None:
+            layout = self.classic
+        else:
+            layout = mapgen.generate(self.key, seed, self.solid, len(self.relics), len(self.challenge_relics),
+                                     n_chests=sum(row.count("$") for row in self.classic["map"]),
+                                     n_groves=len({ch for row in self.classic["canopy"] for ch in row} - {"."}))
+        self.seed = seed
+        self.__dict__.update(layout)
         self.rows, self.cols = len(self.map), len(self.map[0])
         assert all(len(row) == self.cols for row in self.map + self.canopy), self.key
         self.groves = sorted({ch for row in self.canopy for ch in row} - {"."})
