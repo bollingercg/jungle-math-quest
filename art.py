@@ -39,6 +39,7 @@ TOPIC_COLOR = {
     "radius": (200, 90, 255),
     "units": (255, 150, 30),
     "equations": (255, 85, 205),
+    "factors": (160, 245, 40),
     "remainders": (60, 230, 200),   # bonus Challenge Relic sites
     None: (255, 255, 255),
 }
@@ -264,6 +265,31 @@ RELIC_ROWS["crown"] = [
     "YYYYYYYYYYY",
     "yyyyyyyyyyy",
 ]
+RELIC_ROWS["abacus"] = [
+    "nNNNNNNNNNNn",
+    "NRRRKKKKKKRN",
+    "N..........N",
+    "NKKBBBBKKKBN",
+    "N..........N",
+    "NYYKKKKYYYYN",
+    "N..........N",
+    "NGGGKKKKKKGN",
+    "nNNNNNNNNNNn",
+    "n..........n",
+]
+RELIC_ROWS["necklace"] = [
+    "Y..........Y",
+    "G..........G",
+    "g..........g",
+    "Y..........Y",
+    ".G........G.",
+    ".g........g.",
+    "..Y......Y..",
+    "...GgYYgG...",
+    ".....RR.....",
+    "....RWRr....",
+    ".....rr.....",
+]
 
 # Bonus Challenge Relics (remainder dig sites); not needed to open the temple.
 RELIC_ROWS["hourglass"] = [
@@ -302,6 +328,8 @@ RELICS = [  # (key, name, topic)
     ("compass", "Brass Compass", "units"),
     ("scales", "Golden Balance Scales", "equations"),
     ("crown", "Jungle King's Crown", "equations"),
+    ("abacus", "Golden Abacus", "factors"),
+    ("necklace", "Jade Bead Necklace", "factors"),
 ]
 
 
