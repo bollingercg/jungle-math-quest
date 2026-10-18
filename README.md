@@ -61,7 +61,16 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
 
 ## Secret groves
 
-The jungle is much bigger than one screen, and the view scrolls with you.
+Each world is 68 × 42 tiles (about 4 × 4 screens), and the view scrolls with you.
+Two see-through layers of leaves hang between you and the ground; they slide
+past faster than the ground as you walk (the nearer layer fastest), so the
+forest feels deep.
+
+Each world also has two special areas, each with a dig site: the jungle has
+a reedy **marsh** with a boardwalk out over a pond and a **ruined temple** full
+of broken pillars and stone idols; Autumn Hollow has a **graveyard** behind an
+iron fence (with its own friendly ghost) and a **pumpkin patch** with a
+prize-winning giant pumpkin.
 Big clumps of leafy canopy hide 8 secret groves: trails, dig sites and treasure
 chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
 leaves part so you can see. Watch for a golden glint through the leaves of a

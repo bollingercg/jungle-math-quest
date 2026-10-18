@@ -31,8 +31,12 @@ FINAL_QUESTIONS = 5
 
 VIEW_H = LH - MAP_Y        # low-res height of the scrolling map view
 CHEST_STARS = 2
-MINI_TILE = 14             # hi-res pixels per tile on the treasure map overlay
 MINI_ALPHA = 200           # treasure map opacity (0-255)
+# foreground leaves drifting over the map, nearest last:
+# (parallax = how many times faster than the ground they slide, opacity, sprigs, leaf size, pixel scale)
+LEAF_LAYERS = [(1.35, 150, 30, (6, 10), 1),
+               (1.8, 175, 11, (6, 10), 2)]
+MINI_PAD, MINI_HEAD, MINI_FOOT = 16, 44, 34   # treasure map frame: side padding, title, legend
 
 SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
 
@@ -237,6 +241,9 @@ class Game:
                                          for c, ch in enumerate(row) if ch == gid], ord(gid))
                           for gid in w.groves},
                 player_shadow=art.blob_shadow(12, 4, color=w.shadow),
+                leaf_layers=[(pygame.transform.scale_by(
+                    art.leaf_cover(LW * 2 // px, VIEW_H * 2 // px, w.foliage, n, seed=k * 11 + 3, size=size), px),
+                    parallax, alpha) for k, (parallax, alpha, n, size, px) in enumerate(LEAF_LAYERS)],
                 backdrop=backdrop,
             )
         self.__dict__.update(self._world_assets[w.key])
@@ -294,6 +301,16 @@ class Game:
             return CHALLENGE_TOPIC
         return self.w.relics[self.w.site_relic[pos]][2]
 
+    def site_id(self, pos):
+        """("relic" | "challenge", index) for a dig site position."""
+        if pos in self.w.challenge_sites:
+            return ["challenge", self.w.challenge_sites[pos]]
+        return ["relic", self.w.site_relic[pos]]
+
+    def site_pos(self, kind, i):
+        sites = self.w.challenge_sites if kind == "challenge" else self.w.site_relic
+        return next(p for p, j in sites.items() if j == i)
+
     @property
     def has_progress(self):
         return bool(self.stars or any(self.found) or any(self.challenge_found)
@@ -305,9 +322,10 @@ class Game:
             level=self.level,
             found=self.found,
             challenge_found=self.challenge_found,
-            site_stars=[[r, c, n] for (r, c), n in self.site_stars.items()],
+            relic_stars=[[*self.site_id(p), n] for p, n in self.site_stars.items()],
             groves=sorted(self.groves_found),
-            chests=sorted(list(p) for p in self.chests_open),
+            chest_ids=sorted(self.w.chests.index(p) for p in self.chests_open),
+            size=[self.w.cols, self.w.rows],
             has_map=self.has_map,
             stars=self.stars,
             answered=self.answered,
@@ -335,18 +353,21 @@ class Game:
             self.level = d["level"] if d["level"] in (1, 2) else 1
             self.reset()
             found, challenge_found = [bool(v) for v in d["found"]], [bool(v) for v in d["challenge_found"]]
-            px, py = d["pos"]
-            if (len(found) != len(w.relics) or len(challenge_found) != len(w.challenge_relics)
-                    or w.map[py][px] in w.solid):
+            if len(found) != len(w.relics) or len(challenge_found) != len(w.challenge_relics):
                 raise ValueError("save doesn't match this world")
             self.found, self.challenge_found = found, challenge_found
-            self.site_stars = {(r, c): n for r, c, n in d["site_stars"]}
             self.groves_found = set(d["groves"]) & set(w.groves)
-            self.chests_open = {tuple(p) for p in d["chests"]}
             self.has_map = bool(d["has_map"])
             self.stars, self.answered, self.right_first = d["stars"], d["answered"], d["right_first"]
-            self.px, self.py = px, py
-            self.pos = [px * TILE, py * TILE]
+            # a save from before the world grew has old map positions: keep the relics,
+            # stars and map, but start from camp and let its chests be found again
+            if d.get("size") == [w.cols, w.rows]:
+                self.chests_open = {w.chests[i] for i in d["chest_ids"]}
+                self.site_stars = {self.site_pos(kind, i): n for kind, i, n in d["relic_stars"]}
+                px, py = d["pos"]
+                if w.map[py][px] not in w.solid:
+                    self.px, self.py = px, py
+                    self.pos = [px * TILE, py * TILE]
             self.facing = -1 if d.get("facing") == -1 else 1
         except (KeyError, TypeError, ValueError, IndexError):
             self.reset()
@@ -365,7 +386,8 @@ class Game:
                 seed = r * 37 + c * 11
                 if ch in "D!":
                     done = self.site_done((r, c))
-                    tile = (A.dug_tile if done else A.dig_tile)(seed, self.site_topic((r, c)))
+                    tile = (A.dug_tile if done else A.dig_tile)(seed, self.site_topic((r, c)),
+                                                                 A.ground_for(r, c, w.map))
                     if ch == "!" and not done:
                         art.star_mark(tile)
                 else:
@@ -381,6 +403,8 @@ class Game:
                     col = (200, 145, 80)
                 elif ch == "~":
                     col = avg.lerp((60, 130, 235), 0.7)
+                elif ch == "m":  # shallow marsh: watery, but lighter than deep water
+                    col = avg.lerp((110, 175, 190), 0.55)
                 elif ch in w.walls:
                     col = (115, 105, 125)
                 elif ch in w.solid:
@@ -388,7 +412,10 @@ class Game:
                 else:
                     col = avg.lerp((245, 230, 185), 0.6)
                 mini.set_at((c, r), col)
-        self.mini_map = pygame.transform.scale_by(mini, MINI_TILE)
+        # as big as fits in the map view under the HUD
+        room_w, room_h = W - 64 - 2 * MINI_PAD, H - MAP_Y * SCALE - 24 - MINI_HEAD - MINI_FOOT - MINI_PAD
+        self.mini_tile = min(room_w // w.cols, room_h // w.rows)
+        self.mini_map = pygame.transform.scale_by(mini, self.mini_tile)
 
     # ------------------------------------------------------------ loop
     def run(self):
@@ -755,10 +782,11 @@ class Game:
         x, y = int(self.pos[0]) + ox, int(self.pos[1]) + oy
         low.blit(self.player_shadow, (x + 3, y + 13))
         low.blit(frame, (x + 1, y - 3))
-        if w.key == "autumn":  # a friendly ghost haunts the manor yard
-            gx = 40 * TILE + math.sin(self.t * 0.6) * 56
-            gy = 6 * TILE + math.sin(self.t * 2.1) * 4
-            ghost = self.ghost if math.cos(self.t * 0.6) > 0 else pygame.transform.flip(self.ghost, True, False)
+        for k, (gr, gc) in enumerate(getattr(w, "ghosts", ())):  # friendly ghosts haunt the manor and graveyard
+            t = self.t + k * 2.3
+            gx = gc * TILE + math.sin(t * 0.6) * 72
+            gy = gr * TILE + math.sin(t * 2.1) * 4
+            ghost = self.ghost if math.cos(t * 0.6) > 0 else pygame.transform.flip(self.ghost, True, False)
             low.blit(ghost, (int(gx) + ox, int(gy) + oy))
 
         # the jungle canopy sits above everything on the ground, explorer included
@@ -788,6 +816,7 @@ class Game:
 
         # weather and the time of day (looks only: the explorer isn't slowed down by any of it)
         self.sky.draw_ground(low, cx)
+        self.draw_leaf_cover(low, cx, cy)
         self.sky.draw_light(low)
         night = self.sky.darkness
         if night > 0.05:
@@ -810,9 +839,9 @@ class Game:
 
     def draw_treasure_map(self):
         """Semi-transparent overview of the whole world, marking every relic still buried."""
-        w, T = self.w, MINI_TILE
+        w, T = self.w, self.mini_tile
         mw, mh = self.mini_map.get_size()
-        pad, head, foot = 16, 44, 34
+        pad, head, foot = MINI_PAD, MINI_HEAD, MINI_FOOT
         overlay = pygame.Surface((mw + 2 * pad, mh + head + foot + pad), pygame.SRCALPHA)
         chunky_box(overlay, overlay.get_rect(), (240, 215, 160), border=(110, 60, 20), b=6)
         mx, my = pad, head
@@ -827,7 +856,7 @@ class Game:
             if self.site_done((r, c)):
                 continue
             x, y = center(r, c)
-            k = 7 + pulse
+            k = T // 2 + pulse
             for width, col in ((8, INK), (4, TOPIC_COLOR[self.site_topic((r, c))])):
                 pygame.draw.line(overlay, col, (x - k, y - k), (x + k, y + k), width)
                 pygame.draw.line(overlay, col, (x - k, y + k), (x + k, y - k), width)
@@ -860,6 +889,20 @@ class Game:
         overlay.set_alpha(MINI_ALPHA)
         view_mid = (MAP_Y * SCALE + H) // 2
         self.screen.blit(overlay, overlay.get_rect(center=(W // 2, view_mid)))
+
+    def draw_leaf_cover(self, low, cx, cy):
+        """Two see-through layers of leaves close to the 'camera'. They slide faster
+        than the ground as the view follows the explorer (the nearer one fastest),
+        and sway a little in the breeze."""
+        for k, (img, parallax, alpha) in enumerate(self.leaf_layers):
+            tw, th = img.get_size()
+            sway = (k + 1) * 1.5
+            x = int(-(cx * parallax + math.sin(self.t * 0.7 + k) * sway)) % tw
+            y = int(-(cy * parallax + math.sin(self.t * 0.45 + k * 2) * sway * 0.5)) % th
+            img.set_alpha(alpha)
+            for bx in (x - tw, x):
+                for by in (y - th, y):
+                    low.blit(img, (bx, MAP_Y + by))
 
     def draw_critters(self, low):
         if self.w.critters == "leaves":
