@@ -35,9 +35,17 @@ VIEW_H = LH - MAP_Y        # low-res height of the scrolling map view
 CHEST_STARS = 2
 MINI_ALPHA = 200           # treasure map opacity (0-255)
 # foreground leaves drifting over the map, nearest last:
-# (parallax = how many times faster than the ground they slide, opacity, sprigs, leaf size, pixel scale)
-LEAF_LAYERS = [(1.35, 150, 30, (6, 10), 1),
-               (1.8, 175, 11, (6, 10), 2)]
+# (parallax = how many times faster than the ground they slide, opacity, branches, crown radius, pixel scale)
+# Layers are interlaced in depth, each with its own opacity; lots of branches at
+# low opacity keep the cover thick without hiding the ground.
+LEAF_LAYERS = [(1.15, 61, 60, (2, 4), 1),
+               (1.35, 105, 60, (3, 6), 1),
+               (1.55, 83, 40, (3, 5), 1),
+               (1.8, 127, 22, (4, 6), 2),
+               (2.2, 44, 8, (4, 7), 3)]
+# leaf border round the map view (low-res px): solid for ~1/2", then fading to
+# 55% see-through by ~1"
+LEAF_FRAME_SOLID, LEAF_FRAME_FADE, LEAF_FRAME_ALPHA = 15, 30, 115
 MINI_PAD, MINI_HEAD, MINI_FOOT = 16, 44, 34   # treasure map frame: side padding, title, legend
 
 SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
@@ -259,8 +267,11 @@ class Game:
                           for gid in w.groves},
                 player_shadow=art.blob_shadow(12, 4, color=w.shadow),
                 leaf_layers=[(pygame.transform.scale_by(
-                    art.leaf_cover(LW * 2 // px, VIEW_H * 2 // px, w.foliage, n, seed=k * 11 + 3, size=size), px),
+                    art.leaf_cover(LW * 2 // px, VIEW_H * 2 // px, A.CROWNS, A.FRUIT, n, seed=k * 11 + 3,
+                                   radius=size), px),
                     parallax, alpha) for k, (parallax, alpha, n, size, px) in enumerate(LEAF_LAYERS)],
+                leaf_frame=art.leaf_frame(LW, VIEW_H, A.CROWNS, A.FRUIT, LEAF_FRAME_SOLID, LEAF_FRAME_FADE,
+                                          seed=7, fade_alpha=LEAF_FRAME_ALPHA),
                 backdrop=backdrop,
             )
         self.__dict__.update(self._world_assets[w.key])
@@ -836,6 +847,7 @@ class Game:
         # weather and the time of day (looks only: the explorer isn't slowed down by any of it)
         self.sky.draw_ground(low, cx)
         self.draw_leaf_cover(low, cx, cy)
+        low.blit(self.leaf_frame, (0, MAP_Y))
         self.sky.draw_light(low)
         night = self.sky.darkness
         if night > 0.05:
@@ -910,7 +922,7 @@ class Game:
         self.screen.blit(overlay, overlay.get_rect(center=(W // 2, view_mid)))
 
     def draw_leaf_cover(self, low, cx, cy):
-        """Two see-through layers of leaves close to the 'camera'. They slide faster
+        """Five see-through layers of leaves close to the 'camera'. They slide faster
         than the ground as the view follows the explorer (the nearer one fastest),
         and sway a little in the breeze."""
         for k, (img, parallax, alpha) in enumerate(self.leaf_layers):

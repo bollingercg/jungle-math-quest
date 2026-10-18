@@ -166,7 +166,6 @@ JUNGLE = World(
     grove_icon=JUNGLE_LEAF,
     grove_color=(140, 252, 105),
     critters="butterflies",
-    foliage=art.JUNGLE_FOLIAGE,
     weather=("clear", "clear", "cloudy", "overcast", "rain", "rain", "storm", "fog"),  # repeats = more often
     animals=("frog", "monkey", "parrot", "songbird", "toucan", "elephant"),
     animal_label="Jungle animal sounds",
@@ -296,7 +295,6 @@ AUTUMN = World(
     grove_icon=autumn.MAPLE,
     grove_color=(255, 170, 60),
     critters="leaves",
-    foliage=autumn.FOLIAGE,
     weather=("clear", "cloudy", "cloudy", "overcast", "rain", "storm", "fog", "fog", "snow"),
     animals=("owl", "crow", "cricket", "wolf", "ghost", "cat"),
     animal_label="Spooky forest sounds",

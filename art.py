@@ -357,6 +357,11 @@ def flower_tile(seed):
     return s
 
 
+# tree crowns (dark outline, dark, mid, light) and fruit colors, as tree_tile draws them
+CROWNS = [(C["leaf_dd"], C["leaf_d"], C["leaf"], C["leaf_l"])]
+FRUIT = [(255, 60, 90), (255, 150, 30), (255, 85, 205), (255, 230, 0)]
+
+
 def tree_tile(seed):
     rnd = random.Random(seed * 13 + 5)
     s = grass_tile(seed)
@@ -636,11 +641,6 @@ def map_tile(ch, r, c, grid, seed):
     return grass_tile(seed)
 
 
-# (outline, fill, midrib) for the drifting foreground leaves
-JUNGLE_FOLIAGE = [((0, 70, 50), (15, 145, 75), (90, 210, 90)),
-                  ((5, 90, 55), (30, 200, 85), (160, 250, 70)),
-                  ((0, 60, 45), (0, 120, 80), (60, 180, 90))]
-
 JUNGLE_LEAVES = {"outline": (0, 70, 50), "dd": C["leaf_dd"], "d": C["leaf_d"], "mid": C["leaf"],
                  "l": C["leaf_l"], "vine": (90, 200, 60),
                  "flowers": [(255, 80, 200), (255, 150, 30), (255, 230, 0)]}
@@ -860,44 +860,90 @@ def glow(surf, center, radius, color, intensity=1.0):
     surf.blit(g, (center[0] - radius, center[1] - radius), special_flags=pygame.BLEND_RGB_ADD)
 
 
-def _leaf(surf, x, y, angle, length, width, colors):
-    """One pointed leaf from (x, y) toward `angle`, with an outline and a midrib."""
-    dark, mid, light = colors
-    ca, sa = math.cos(angle), math.sin(angle)
-    tip = (x + ca * length, y + sa * length)
-    mx, my = x + ca * length * 0.45, y + sa * length * 0.45
-    px, py = -sa * width / 2, ca * width / 2
-    pts = [(x, y), (mx + px, my + py), tip, (mx - px, my - py)]
-    pygame.draw.polygon(surf, mid, pts)
-    pygame.draw.polygon(surf, dark, pts, 1)
-    pygame.draw.line(surf, light, (x, y), (mx + ca, my + sa))
+def _crown(surf, x, y, r, colors, fruit, rnd):
+    """A round tree crown of radius r, shaded like the ground trees' crowns."""
+    dd, d, mid, l = colors
+    k = r / 8
+    pygame.draw.circle(surf, dd, (x, y), r)
+    pygame.draw.circle(surf, d, (x, y - k), r - 1)
+    pygame.draw.circle(surf, mid, (x - k, y - 2 * k), round(5 * k))
+    pygame.draw.circle(surf, l, (x - 3 * k, y - 4 * k), max(1, round(2 * k)))
+    for _ in range(round(6 * k * k)):
+        a, dist = rnd.uniform(0, 2 * math.pi), rnd.uniform(0, r * 0.7)
+        surf.set_at((round(x + math.cos(a) * dist), round(y + math.sin(a) * dist)), l)
+    if fruit and rnd.random() < 0.4:
+        col = rnd.choice(fruit)
+        for _ in range(rnd.randint(2, 3)):
+            a, dist = rnd.uniform(0, 2 * math.pi), rnd.uniform(0, r * 0.6)
+            pygame.draw.rect(surf, col, (round(x + math.cos(a) * dist), round(y + math.sin(a) * dist), 2, 2))
 
 
-def leaf_cover(w, h, palettes, n_clusters, seed, size=(5, 9)):
-    """A seamlessly tiling layer of leafy sprigs with plenty of gaps between them,
-    for the semi-transparent foliage that drifts over the map."""
+def leaf_cover(w, h, crowns, fruit, n_clusters, seed, radius=(3, 5)):
+    """A seamlessly tiling layer of leafy branches, each a short twig of round
+    crowns styled like the world's trees, with plenty of gaps between them, for
+    the semi-transparent foliage that drifts over the map."""
     rnd = random.Random(seed)
     s = pygame.Surface((w, h), pygame.SRCALPHA)
     for _ in range(n_clusters):
         cx, cy = rnd.uniform(0, w), rnd.uniform(0, h)
         twig = rnd.uniform(0, 2 * math.pi)
-        reach = rnd.uniform(14, 30)
-        colors = rnd.choice(palettes)
-        leaves = []                          # (x, y, angle, length) along the twig, tips last
-        steps = int(reach // 4)
-        for k in range(1, steps + 1):
+        reach = rnd.uniform(10, 24)
+        colors = rnd.choice(crowns)
+        puffs = []                           # (x, y, radius, seed) along the twig
+        steps = max(2, int(reach // radius[1]))
+        for k in range(steps + 1):
             t = k / steps
-            bx, by = cx + math.cos(twig) * reach * t, cy + math.sin(twig) * reach * t
-            for side in (-1, 1):
-                if rnd.random() < 0.85:
-                    leaves.append((bx, by, twig + side * rnd.uniform(0.6, 1.1), rnd.uniform(*size)))
-        leaves.append((cx + math.cos(twig) * reach, cy + math.sin(twig) * reach, twig, size[1] + 1))
-        for dx in (-w, 0, w):                # draw every sprig 9 times so it wraps at the edges
+            side = rnd.uniform(-1, 1) * radius[1] * 0.8
+            puffs.append((cx + math.cos(twig) * reach * t - math.sin(twig) * side,
+                          cy + math.sin(twig) * reach * t + math.cos(twig) * side,
+                          rnd.randint(*radius), rnd.random()))
+        for dx in (-w, 0, w):                # draw every branch 9 times so it wraps at the edges
             for dy in (-h, 0, h):
                 ex, ey = cx + dx + math.cos(twig) * reach, cy + dy + math.sin(twig) * reach
-                pygame.draw.line(s, colors[0], (cx + dx, cy + dy), (ex, ey))
-                for lx, ly, a, ln in leaves:
-                    _leaf(s, lx + dx, ly + dy, a, ln, ln * 0.55, colors)
+                pygame.draw.line(s, C["trunk"], (cx + dx, cy + dy), (ex, ey))
+                for px, py, r, ps in puffs:
+                    _crown(s, round(px + dx), round(py + dy), r, colors, fruit, random.Random(ps))
+    return s
+
+
+def leaf_frame(w, h, crowns, fruit, solid, fade, seed, fade_alpha=115, radius=(6, 11)):
+    """A thick border of round tree crowns (styled like the world's trees) hugging
+    all four edges of a w x h view. It is fully solid for the first `solid`
+    pixels, then grows see-through until `fade` pixels in, where it (and any
+    crowns bulging further in) sits at `fade_alpha`."""
+    rnd = random.Random(seed)
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    shade = lambda col: tuple(int(v * 0.6) for v in col)
+    band = max(2, solid // 2)                  # solid underlayer right at the edge
+    s.fill(shade(crowns[0][0]) + (255,), (0, 0, w, band))
+    s.fill(shade(crowns[0][0]) + (255,), (0, h - band, w, band))
+    s.fill(shade(crowns[0][0]) + (255,), (0, 0, band, h))
+    s.fill(shade(crowns[0][0]) + (255,), (w - band, 0, band, h))
+    step = 5
+    perimeter = [(x, 0, math.pi / 2) for x in range(0, w + step, step)] + \
+                [(x, h, -math.pi / 2) for x in range(0, w + step, step)] + \
+                [(0, y, 0.0) for y in range(0, h + step, step)] + \
+                [(w, y, math.pi) for y in range(0, h + step, step)]
+    # shaded crowns at the back, then sunlit ones: spread across the fading band, then packed at the edge
+    for shaded, reach in ((True, fade * 0.75), (False, fade * 0.55), (False, solid * 0.4)):
+        rnd.shuffle(perimeter)
+        for ex, ey, inward in perimeter:
+            d = rnd.uniform(-2, reach)
+            along = rnd.uniform(-step, step)
+            x = ex + math.cos(inward) * d - math.sin(inward) * along
+            y = ey + math.sin(inward) * d + math.cos(inward) * along
+            colors = rnd.choice(crowns)
+            if shaded:
+                colors = tuple(shade(c) for c in colors)
+            _crown(s, round(x), round(y), rnd.randint(*radius), colors, None if shaded else fruit, rnd)
+    # opacity by distance from the nearest edge: solid, then a smooth ramp down to fade_alpha
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 255))
+    for i in range(solid, fade):
+        a = round(255 + (fade_alpha - 255) * (i - solid + 1) / (fade - solid))
+        pygame.draw.rect(mask, (255, 255, 255, a), (i, i, w - 2 * i, h - 2 * i), 1)
+    mask.fill((255, 255, 255, fade_alpha), (fade, fade, w - 2 * fade, h - 2 * fade))
+    s.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     return s
 
 
