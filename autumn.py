@@ -23,8 +23,18 @@ C = {
     "hay": (232, 192, 92), "hay_d": (186, 142, 56), "hay_l": (255, 228, 150),
     "fence": (152, 102, 58), "fence_d": (98, 64, 36),
     "ink": (25, 20, 45), "glow": (255, 230, 90), "shade": (100, 112, 50),
+    "grave": (108, 120, 74), "grave_l": (138, 146, 92), "grave_d": (80, 92, 60),
+    "tomb": (150, 150, 168), "tomb_l": (195, 195, 210), "tomb_d": (92, 90, 112),
+    "iron": (40, 34, 52), "iron_l": (90, 84, 110),
+    "soil": (104, 66, 38), "soil_d": (72, 44, 26), "soil_l": (140, 96, 60),
+    "vine": (92, 130, 44), "vine_l": (138, 172, 62),
 }
 FALLEN = [(232, 92, 30), (210, 48, 40), (248, 188, 40), (158, 72, 32)]
+# (outline, fill, midrib) for the drifting foreground leaves
+FOLIAGE = [((150, 48, 18), (232, 92, 30), (255, 170, 70)),
+           ((120, 20, 30), (210, 48, 40), (250, 110, 80)),
+           ((170, 110, 10), (248, 188, 40), (255, 235, 130)),
+           ((90, 40, 20), (158, 72, 32), (210, 130, 60))]
 
 # tree crowns: (dark outline, dark, mid, light)
 CROWNS = [
@@ -262,9 +272,9 @@ def _pumpkin(s, x, y, w, h, face=False):
             s.set_at((tx, my + 1), C["pumpkin"])
 
 
-def pumpkin_tile(seed):
+def pumpkin_tile(seed, base=None):
     rnd = random.Random(seed * 11 + 7)
-    s = grass_tile(seed)
+    s = (base or grass_tile)(seed)
     pygame.draw.line(s, C["stem"], (0, 12), (15, 10))  # vine
     s.set_at((4, 11), (110, 140, 60))
     w = rnd.choice((10, 12))
@@ -274,8 +284,8 @@ def pumpkin_tile(seed):
     return s
 
 
-def jack_tile(seed):
-    s = grass_tile(seed)
+def jack_tile(seed, base=None):
+    s = (base or grass_tile)(seed)
     _pumpkin(s, 2, 5, 12, 10, face=True)
     return s
 
@@ -324,8 +334,8 @@ def fence_tile(r, c, grid, seed):
     return s
 
 
-def scarecrow_tile(seed):
-    s = grass_tile(seed)
+def scarecrow_tile(seed, base=None):
+    s = (base or grass_tile)(seed)
     pygame.draw.ellipse(s, C["shade"], (4, 13, 10, 3))
     pygame.draw.rect(s, C["fence_d"], (7, 6, 2, 10))       # pole
     pygame.draw.rect(s, C["fence_d"], (1, 7, 14, 2))       # arms
@@ -345,6 +355,145 @@ def scarecrow_tile(seed):
     return s
 
 
+def grave_ground_tile(seed):
+    """Dull, trampled graveyard grass with a few dead leaves."""
+    rnd = random.Random(seed * 3 + 5)
+    s = pygame.Surface((TILE, TILE))
+    s.fill(C["grave"])
+    for _ in range(7):
+        x, y = rnd.randrange(16), rnd.randrange(15)
+        s.set_at((x, y), C["grave_l"])
+        s.set_at((x, y + 1), C["grave_d"])
+    _leaves(s, rnd, 2)
+    return s
+
+
+def tombstone_tile(seed):
+    """A weathered headstone, cross or obelisk (solid)."""
+    rnd = random.Random(seed * 7 + 2)
+    s = grave_ground_tile(seed)
+    t, tl, td = C["tomb"], C["tomb_l"], C["tomb_d"]
+    pygame.draw.ellipse(s, C["grave_d"], (2, 12, 13, 4))
+    kind = rnd.randrange(3)
+    if kind == 0:  # rounded headstone with R.I.P.
+        pygame.draw.rect(s, td, (4, 6, 9, 9))
+        pygame.draw.rect(s, t, (4, 6, 8, 8))
+        pygame.draw.circle(s, t, (8, 6), 4)
+        pygame.draw.line(s, tl, (5, 4), (7, 3))
+        for x in (6, 8, 10):
+            pygame.draw.line(s, td, (x, 7), (x, 9))
+        pygame.draw.line(s, td, (6, 11), (10, 11))
+    elif kind == 1:  # stone cross
+        pygame.draw.rect(s, td, (7, 2, 3, 13))
+        pygame.draw.rect(s, t, (7, 2, 2, 12))
+        pygame.draw.rect(s, td, (4, 5, 9, 3))
+        pygame.draw.rect(s, t, (4, 5, 8, 2))
+        s.set_at((7, 2), tl)
+    else:  # pointed obelisk
+        pygame.draw.polygon(s, td, [(8, 1), (12, 5), (12, 14), (5, 14), (5, 5)])
+        pygame.draw.polygon(s, t, [(8, 1), (11, 5), (11, 13), (5, 13), (5, 5)])
+        pygame.draw.line(s, tl, (6, 5), (6, 12))
+    if rnd.random() < 0.5:  # moss and a fresh flower
+        s.set_at((rnd.randrange(5, 11), rnd.randrange(8, 13)), (90, 140, 70))
+        s.set_at((rnd.randrange(3, 13), 14), (220, 60, 90))
+    return s
+
+
+def iron_fence_tile(r, c, grid, seed):
+    """Spiked wrought-iron graveyard fence that joins up with its neighbors (solid)."""
+    s = grave_ground_tile(seed)
+    k, kl = C["iron"], C["iron_l"]
+
+    def iron(rr, cc):
+        return 0 <= rr < len(grid) and 0 <= cc < len(grid[0]) and grid[rr][cc] == "I"
+
+    vert = iron(r - 1, c) or iron(r + 1, c)
+    horiz = iron(r, c - 1) or iron(r, c + 1) or not vert
+    if horiz:
+        x0 = 0 if iron(r, c - 1) else 4
+        x1 = 15 if iron(r, c + 1) else 11
+        for y in (6, 12):
+            pygame.draw.line(s, k, (x0, y), (x1, y))
+        for x in range(x0 + 1, x1 + 1, 3):  # pickets with spear tips
+            pygame.draw.line(s, k, (x, 3), (x, 14))
+            s.set_at((x, 2), kl)
+            s.set_at((x - 1, 3), k)
+            s.set_at((x + 1, 3), k)
+    if vert:
+        y0 = 0 if iron(r - 1, c) else 3
+        y1 = 15 if iron(r + 1, c) else 14
+        pygame.draw.line(s, k, (7, y0), (7, y1))
+        pygame.draw.line(s, k, (9, y0), (9, y1))
+        for y in range(y0 + 2, y1, 4):
+            pygame.draw.line(s, k, (6, y), (10, y))
+        s.set_at((8, max(0, y0)), kl)
+    pygame.draw.rect(s, k, (6, 1, 4, 14), 1)  # post
+    s.set_at((7, 0), kl)
+    return s
+
+
+def dead_tree_tile(seed):
+    """A bare, twisted old tree (solid)."""
+    rnd = random.Random(seed * 5 + 13)
+    s = grave_ground_tile(seed)
+    bark, bark_l = (58, 44, 52), (96, 78, 84)
+    pygame.draw.ellipse(s, C["grave_d"], (3, 12, 11, 4))
+    pygame.draw.line(s, bark, (7, 15), (8, 4), 3)
+    pygame.draw.line(s, bark_l, (7, 14), (7, 6))
+    for (x0, y0), (x1, y1) in (((8, 8), (2, 3)), ((8, 6), (14, 1)), ((8, 10), (13, 7)), ((8, 5), (6, 0))):
+        x1 += rnd.randint(-1, 1)
+        y1 += rnd.randint(-1, 1)
+        pygame.draw.line(s, bark, (x0, y0), (x1, y1))
+        s.set_at((x1, y1 - 1), bark)
+    if rnd.random() < 0.3:  # a crow on a branch
+        pygame.draw.rect(s, C["ink"], (11, 5, 3, 2))
+        s.set_at((12, 4), C["ink"])
+        s.set_at((13, 4), (255, 200, 40))
+    return s
+
+
+def vine_soil_tile(seed):
+    """Tilled pumpkin-patch soil with curling vines and leaves."""
+    rnd = random.Random(seed * 9 + 4)
+    s = pygame.Surface((TILE, TILE))
+    s.fill(C["soil"])
+    for y in (3, 11):  # furrows
+        pygame.draw.line(s, C["soil_d"], (0, y), (15, y))
+        pygame.draw.line(s, C["soil_l"], (0, y + 1), (15, y + 1))
+    for _ in range(5):
+        s.set_at((rnd.randrange(16), rnd.randrange(16)), C["soil_l"])
+    y = rnd.randrange(5, 10)
+    for x in range(16):  # a wavy vine
+        vy = y + int(round(math.sin(x * 0.8 + seed) * 1.5))
+        s.set_at((x, vy), C["vine"])
+        if x % 5 == 2:
+            pygame.draw.rect(s, C["vine"], (x, vy - 2, 3, 2))
+            s.set_at((x + 1, vy - 2), C["vine_l"])
+    return s
+
+
+def giant_pumpkin_tile(seed):
+    """A prize-winning giant pumpkin with a blue ribbon (solid)."""
+    s = vine_soil_tile(seed)
+    _pumpkin(s, 0, 3, 16, 12)
+    pygame.draw.circle(s, (40, 90, 220), (13, 12), 2)
+    pygame.draw.line(s, (40, 90, 220), (12, 14), (11, 15))
+    pygame.draw.line(s, (40, 90, 220), (14, 14), (15, 15))
+    s.set_at((13, 12), PAL["Y"])
+    return s
+
+
+GROUNDS = {";": grave_ground_tile, "v": vine_soil_tile}
+
+def ground_for(r, c, grid):
+    """The ground tile most common around (r, c), so a dig site or a lone object
+    blends into the graveyard or pumpkin patch instead of sitting on a square of grass."""
+    near = [grid[r + dr][c + dc] for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+            if 0 <= r + dr < len(grid) and 0 <= c + dc < len(grid[0])]
+    best = max(GROUNDS, key=near.count)
+    return GROUNDS[best] if near.count(best) >= 2 else grass_tile
+
+
 def map_tile(ch, r, c, grid, seed):
     if ch == "T":
         return tree_tile(seed)
@@ -357,20 +506,32 @@ def map_tile(ch, r, c, grid, seed):
     if ch == "Z":
         return corn_tile(seed)
     if ch == "P":
-        return pumpkin_tile(seed)
+        return pumpkin_tile(seed, ground_for(r, c, grid))
     if ch == "J":
-        return jack_tile(seed)
+        return jack_tile(seed, ground_for(r, c, grid))
     if ch == "H":
         return hay_tile(seed)
     if ch == "F":
         return fence_tile(r, c, grid, seed)
     if ch == "C":
-        return scarecrow_tile(seed)
+        return scarecrow_tile(seed, ground_for(r, c, grid))
+    if ch == ";":
+        return grave_ground_tile(seed)
+    if ch == "R":
+        return tombstone_tile(seed)
+    if ch == "I":
+        return iron_fence_tile(r, c, grid, seed)
+    if ch == "K":
+        return dead_tree_tile(seed)
+    if ch == "v":
+        return vine_soil_tile(seed)
+    if ch == "W":
+        return giant_pumpkin_tile(seed)
     return grass_tile(seed)
 
 
-def dig_tile(seed, topic):
-    s = grass_tile(seed)
+def dig_tile(seed, topic, base=None):
+    s = (base or grass_tile)(seed)
     pygame.draw.ellipse(s, C["dirt_d"], (1, 4, 14, 11))
     pygame.draw.ellipse(s, C["dirt"], (2, 4, 12, 9))
     col = TOPIC_COLOR[topic]
@@ -381,8 +542,8 @@ def dig_tile(seed, topic):
     return s
 
 
-def dug_tile(seed, topic):
-    s = grass_tile(seed)
+def dug_tile(seed, topic, base=None):
+    s = (base or grass_tile)(seed)
     pygame.draw.ellipse(s, C["dirt"], (1, 5, 14, 10))
     pygame.draw.ellipse(s, C["ink"], (4, 7, 8, 5))
     pygame.draw.line(s, PAL["n"], (12, 1), (12, 9))  # little flag

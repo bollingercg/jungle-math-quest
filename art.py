@@ -26,6 +26,9 @@ C = {
     "moss": (60, 225, 110), "dirt": (190, 112, 55), "dirt_d": (125, 65, 32),
     "ink": (25, 20, 45), "gold": (255, 222, 0), "white": (255, 255, 255),
     "parch": (255, 240, 195), "parch_d": (225, 195, 135),
+    "marsh": (70, 150, 120), "marsh_l": (130, 205, 170), "marsh_d": (40, 105, 90),
+    "reed": (90, 170, 60), "reed_d": (50, 115, 45), "cattail": (120, 70, 35),
+    "flag": (150, 150, 180), "flag_l": (195, 195, 220), "flag_d": (95, 92, 135),
 }
 
 # Topic colors (dig-site X marks, flags, banners)
@@ -395,6 +398,114 @@ def ruin_tile(seed):
     return s
 
 
+def marsh_tile(seed):
+    """Shallow, walkable marsh water with lily pads."""
+    rnd = random.Random(seed * 5 + 9)
+    s = pygame.Surface((TILE, TILE))
+    s.fill(C["marsh"])
+    for _ in range(3):  # ripples
+        x, y = rnd.randrange(12), rnd.randrange(16)
+        pygame.draw.line(s, C["marsh_l"], (x, y), (x + rnd.randrange(2, 5), y))
+    for _ in range(6):
+        s.set_at((rnd.randrange(16), rnd.randrange(16)), C["marsh_d"])
+    if rnd.random() < 0.5:  # lily pad with a notch
+        x, y = rnd.randrange(4, 12), rnd.randrange(4, 12)
+        pygame.draw.circle(s, C["leaf_d"], (x, y), 3)
+        pygame.draw.circle(s, C["leaf"], (x, y - 1), 2)
+        pygame.draw.polygon(s, C["marsh"], [(x, y), (x + 3, y - 1), (x + 3, y + 1)])
+        if rnd.random() < 0.35:
+            s.set_at((x - 1, y - 1), (255, 120, 190))
+            s.set_at((x, y - 2), (255, 170, 220))
+    return s
+
+
+def reeds_tile(seed):
+    """A clump of reeds and cattails standing in the marsh (solid)."""
+    rnd = random.Random(seed * 7 + 3)
+    s = marsh_tile(seed)
+    for _ in range(7):
+        x, top = rnd.randrange(2, 14), rnd.randrange(2, 8)
+        lean = rnd.choice((-1, 0, 1))
+        pygame.draw.line(s, C["reed_d"], (x + 1, 15), (x + 1 + lean, top + 1))
+        pygame.draw.line(s, C["reed"], (x, 15), (x + lean, top))
+        if rnd.random() < 0.45:
+            pygame.draw.rect(s, C["cattail"], (x + lean, top - 1, 2, 3))
+    return s
+
+
+def flagstone_tile(seed):
+    """Old temple paving: worn slabs with moss and grass in the cracks."""
+    rnd = random.Random(seed * 3 + 17)
+    s = pygame.Surface((TILE, TILE))
+    s.fill(C["flag"])
+    off = rnd.choice((0, 4))
+    for y in (0, 8):
+        pygame.draw.line(s, C["flag_d"], (0, y), (15, y))
+        pygame.draw.line(s, C["flag_l"], (0, y + 1), (15, y + 1))
+        for x in range(off if y else (off + 4) % 8, 16, 8):
+            pygame.draw.line(s, C["flag_d"], (x, y), (x, y + 7))
+    for _ in range(2):  # cracks
+        x, y = rnd.randrange(2, 14), rnd.randrange(2, 14)
+        for _ in range(3):
+            s.set_at((x, y), C["flag_d"])
+            x, y = x + rnd.choice((-1, 0, 1)), y + 1
+    for _ in range(rnd.randrange(2, 7)):
+        s.set_at((rnd.randrange(16), rnd.randrange(16)), C["moss"])
+    return s
+
+
+def pillar_tile(seed):
+    """A broken stone column wrapped in vines (solid)."""
+    rnd = random.Random(seed * 11 + 1)
+    s = flagstone_tile(seed)
+    pygame.draw.ellipse(s, C["flag_d"], (2, 12, 13, 4))
+    pygame.draw.rect(s, C["stone_d"], (3, 12, 10, 3))          # plinth
+    pygame.draw.rect(s, C["stone"], (3, 12, 10, 2))
+    top = rnd.randrange(1, 6)
+    pygame.draw.rect(s, C["stone"], (5, top, 6, 12 - top))
+    pygame.draw.line(s, C["stone_l"], (5, top), (5, 11))
+    pygame.draw.line(s, C["stone_d"], (10, top), (10, 11))
+    pygame.draw.line(s, C["stone_d"], (8, top + 1), (8, 11))   # fluting
+    for x in range(5, 11):  # jagged broken top
+        if rnd.random() < 0.5:
+            s.set_at((x, top), C["flag"])
+    for _ in range(5):  # vines
+        s.set_at((rnd.randrange(5, 11), rnd.randrange(top + 1, 12)), C["moss"])
+    return s
+
+
+def statue_tile(seed):
+    """A mossy stone idol head on a plinth (solid)."""
+    s = flagstone_tile(seed)
+    pygame.draw.ellipse(s, C["flag_d"], (1, 12, 15, 4))
+    pygame.draw.rect(s, C["stone_d"], (2, 3, 12, 11))
+    pygame.draw.rect(s, C["stone"], (3, 2, 10, 11))
+    pygame.draw.rect(s, C["stone_l"], (3, 2, 10, 1))
+    for ex in (5, 9):  # eyes
+        pygame.draw.rect(s, C["ink"], (ex, 5, 2, 2))
+        s.set_at((ex, 5), PAL["Y"])
+    pygame.draw.line(s, C["stone_d"], (8, 6), (8, 8))           # nose
+    pygame.draw.rect(s, C["stone_d"], (5, 10, 6, 1))            # mouth
+    for x, y in ((3, 2), (4, 2), (3, 3), (12, 9), (12, 10), (11, 10)):
+        s.set_at((x, y), C["moss"])
+    return s
+
+
+def rubble_tile(seed):
+    """Fallen temple stones (solid)."""
+    rnd = random.Random(seed * 13 + 7)
+    s = flagstone_tile(seed)
+    for _ in range(4):
+        w, h = rnd.randrange(4, 8), rnd.randrange(3, 6)
+        x, y = rnd.randrange(0, 16 - w), rnd.randrange(2, 16 - h)
+        pygame.draw.rect(s, C["stone_d"], (x, y + 1, w, h))
+        pygame.draw.rect(s, C["stone"], (x, y, w, h - 1))
+        pygame.draw.line(s, C["stone_l"], (x, y), (x + w - 1, y))
+    if rnd.random() < 0.5:
+        s.set_at((rnd.randrange(16), rnd.randrange(16)), C["moss"])
+    return s
+
+
 def gate_tile(open_, t=0.0):
     s = ruin_tile(99)
     pygame.draw.rect(s, PAL["Y"], (3, 3, 10, 13))
@@ -410,8 +521,8 @@ def gate_tile(open_, t=0.0):
     return s
 
 
-def dig_tile(seed, topic):
-    s = grass_tile(seed)
+def dig_tile(seed, topic, base=None):
+    s = (base or grass_tile)(seed)
     pygame.draw.ellipse(s, C["dirt_d"], (1, 4, 14, 11))
     pygame.draw.ellipse(s, C["dirt"], (2, 4, 12, 9))
     col = TOPIC_COLOR[topic]
@@ -422,8 +533,8 @@ def dig_tile(seed, topic):
     return s
 
 
-def dug_tile(seed, topic):
-    s = grass_tile(seed)
+def dug_tile(seed, topic, base=None):
+    s = (base or grass_tile)(seed)
     pygame.draw.ellipse(s, C["dirt"], (1, 5, 14, 10))
     pygame.draw.ellipse(s, C["ink"], (4, 7, 8, 5))
     pygame.draw.line(s, PAL["n"], (12, 1), (12, 9))  # little flag
@@ -461,6 +572,17 @@ def chest_tile(open_, seed):
     return s
 
 
+GROUNDS = {"m": marsh_tile, "f": flagstone_tile}
+
+def ground_for(r, c, grid):
+    """The ground tile most common around (r, c), so a dig site or a lone object
+    blends into the marsh or temple floor instead of sitting on a square of grass."""
+    near = [grid[r + dr][c + dc] for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+            if 0 <= r + dr < len(grid) and 0 <= c + dc < len(grid[0])]
+    best = max(GROUNDS, key=near.count)
+    return GROUNDS[best] if near.count(best) >= 2 else grass_tile
+
+
 def map_tile(ch, r, c, grid, seed):
     """Static ground tile for one map character (animated tiles are drawn on top)."""
     if ch == "T":
@@ -471,8 +593,25 @@ def map_tile(ch, r, c, grid, seed):
         return path_tile(seed)
     if ch == "#":
         return ruin_tile(seed)
+    if ch == "m":
+        return marsh_tile(seed)
+    if ch == "r":
+        return reeds_tile(seed)
+    if ch == "f":
+        return flagstone_tile(seed)
+    if ch == "O":
+        return pillar_tile(seed)
+    if ch == "U":
+        return statue_tile(seed)
+    if ch == "u":
+        return rubble_tile(seed)
     return grass_tile(seed)
 
+
+# (outline, fill, midrib) for the drifting foreground leaves
+JUNGLE_FOLIAGE = [((0, 70, 50), (15, 145, 75), (90, 210, 90)),
+                  ((5, 90, 55), (30, 200, 85), (160, 250, 70)),
+                  ((0, 60, 45), (0, 120, 80), (60, 180, 90))]
 
 JUNGLE_LEAVES = {"outline": (0, 70, 50), "dd": C["leaf_dd"], "d": C["leaf_d"], "mid": C["leaf"],
                  "l": C["leaf_l"], "vine": (90, 200, 60),
@@ -691,6 +830,47 @@ def glow(surf, center, radius, color, intensity=1.0):
         rr = radius - i * radius // rings
         pygame.draw.circle(g, [int(v * k) for v in color], (radius, radius), rr)
     surf.blit(g, (center[0] - radius, center[1] - radius), special_flags=pygame.BLEND_RGB_ADD)
+
+
+def _leaf(surf, x, y, angle, length, width, colors):
+    """One pointed leaf from (x, y) toward `angle`, with an outline and a midrib."""
+    dark, mid, light = colors
+    ca, sa = math.cos(angle), math.sin(angle)
+    tip = (x + ca * length, y + sa * length)
+    mx, my = x + ca * length * 0.45, y + sa * length * 0.45
+    px, py = -sa * width / 2, ca * width / 2
+    pts = [(x, y), (mx + px, my + py), tip, (mx - px, my - py)]
+    pygame.draw.polygon(surf, mid, pts)
+    pygame.draw.polygon(surf, dark, pts, 1)
+    pygame.draw.line(surf, light, (x, y), (mx + ca, my + sa))
+
+
+def leaf_cover(w, h, palettes, n_clusters, seed, size=(5, 9)):
+    """A seamlessly tiling layer of leafy sprigs with plenty of gaps between them,
+    for the semi-transparent foliage that drifts over the map."""
+    rnd = random.Random(seed)
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    for _ in range(n_clusters):
+        cx, cy = rnd.uniform(0, w), rnd.uniform(0, h)
+        twig = rnd.uniform(0, 2 * math.pi)
+        reach = rnd.uniform(14, 30)
+        colors = rnd.choice(palettes)
+        leaves = []                          # (x, y, angle, length) along the twig, tips last
+        steps = int(reach // 4)
+        for k in range(1, steps + 1):
+            t = k / steps
+            bx, by = cx + math.cos(twig) * reach * t, cy + math.sin(twig) * reach * t
+            for side in (-1, 1):
+                if rnd.random() < 0.85:
+                    leaves.append((bx, by, twig + side * rnd.uniform(0.6, 1.1), rnd.uniform(*size)))
+        leaves.append((cx + math.cos(twig) * reach, cy + math.sin(twig) * reach, twig, size[1] + 1))
+        for dx in (-w, 0, w):                # draw every sprig 9 times so it wraps at the edges
+            for dy in (-h, 0, h):
+                ex, ey = cx + dx + math.cos(twig) * reach, cy + dy + math.sin(twig) * reach
+                pygame.draw.line(s, colors[0], (cx + dx, cy + dy), (ex, ey))
+                for lx, ly, a, ln in leaves:
+                    _leaf(s, lx + dx, ly + dy, a, ln, ln * 0.55, colors)
+    return s
 
 
 def blob_shadow(w, h, alpha=110, color=SHADOW):
