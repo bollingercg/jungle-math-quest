@@ -259,12 +259,8 @@ class Game:
                 challenge_imgs=[art.sprite(w.relic_rows[k]) for k, _ in w.challenge_relics],
                 water=[A.water_tile(f) for f in range(5)],
                 bridge=[A.bridge_tile(f) for f in range(5)],
-                shading=art.map_shading(w.map, w.shadow, w.sun, walls=w.walls),
                 vignette=art.vignette(LW, VIEW_H, w.vignette, w.shadow),
                 clouds=[art.cloud_shadow(s, color=w.shadow) for s in range(1, 7)],
-                canopies={gid: A.canopy([(r, c) for r, row in enumerate(w.canopy)
-                                         for c, ch in enumerate(row) if ch == gid], ord(gid))
-                          for gid in w.groves},
                 player_shadow=art.blob_shadow(12, 4, color=w.shadow),
                 leaf_layers=[(pygame.transform.scale_by(
                     art.leaf_cover(LW * 2 // px, VIEW_H * 2 // px, A.CROWNS, A.FRUIT, n, seed=k * 11 + 3,
@@ -275,7 +271,19 @@ class Game:
                 backdrop=backdrop,
             )
         self.__dict__.update(self._world_assets[w.key])
+        self.lay_out(w.seed)
         self.reset()
+
+    def lay_out(self, seed):
+        """Give the world its map for this game (a new random one for each new
+        game, see World.generate) and build the shading and canopies drawn from it."""
+        w, A = self.w, self.w.art
+        if seed != w.seed:
+            w.generate(seed)
+        self.shading = art.map_shading(w.map, w.shadow, w.sun, walls=w.walls)
+        self.canopies = {gid: A.canopy([(r, c) for r, row in enumerate(w.canopy)
+                                        for c, ch in enumerate(row) if ch == gid], ord(gid))
+                         for gid in w.groves}
 
     # ---------------------------------------------------------- state
     def reset(self):
@@ -354,6 +362,7 @@ class Game:
             groves=sorted(self.groves_found),
             chest_ids=sorted(self.w.chests.index(p) for p in self.chests_open),
             size=[self.w.cols, self.w.rows],
+            seed=self.w.seed,
             has_map=self.has_map,
             stars=self.stars,
             answered=self.answered,
@@ -379,6 +388,10 @@ class Game:
         w, d = self.w, self.saves.get(self.w.key)
         try:
             self.level = d["level"] if d["level"] in (1, 2) else 1
+            seed = d.get("seed")  # saves from before maps were random have none: the hand-drawn map
+            if not (seed is None or type(seed) is int):
+                raise ValueError("bad map seed")
+            self.lay_out(seed)
             self.reset()
             found, challenge_found = [bool(v) for v in d["found"]], [bool(v) for v in d["challenge_found"]]
             # new relics are added at the end: an older save just hasn't found them yet
@@ -551,6 +564,7 @@ class Game:
         if action in (1, 2):
             sound.play("dig")
             self.level = action
+            self.lay_out(random.getrandbits(32))   # a brand-new map every game
             self.reset()
             self.scene = "map"
 
