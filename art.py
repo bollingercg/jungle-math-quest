@@ -39,7 +39,7 @@ TOPIC_COLOR = {
     "radius": (200, 90, 255),
     "units": (255, 150, 30),
     "equations": (255, 85, 205),
-    "factors": (160, 245, 40),
+    "factors": (255, 255, 255),
     "remainders": (60, 230, 200),   # bonus Challenge Relic sites
     None: (255, 255, 255),
 }

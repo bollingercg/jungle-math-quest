@@ -2,7 +2,7 @@
 
 Problem bank for a math game. Each problem has an `id`, `category`, `answer_type`, `question`, `answer`, and a `hint`. An optional `explain` line is the worked answer the game shows after the question is answered.
 
-The game reads this file directly (`questions.py`), so new problems added here show up at the green Factors & Multiples dig sites.
+The game reads this file directly (`questions.py`), so new problems added here show up at the white Factors & Multiples dig sites.
 
 ## Answer types
 
