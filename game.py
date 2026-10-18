@@ -11,6 +11,7 @@ import math
 import os
 import random
 import sys
+import warnings
 
 import pygame
 
@@ -208,6 +209,14 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Jungle Relic Quest")
         self.screen = pygame.display.set_mode((W, H), pygame.SCALED)
+        # open the window at 90% of the desktop, keeping the 16:9 shape
+        dw, dh = pygame.display.get_desktop_sizes()[0]
+        k = 0.9 * min(dw / W, dh / H)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            window = pygame.Window.from_display_module()
+        window.size = (round(W * k), round(H * k))
+        window.position = pygame.WINDOWPOS_CENTERED
         self.low = pygame.Surface((LW, LH))
         self.clock = pygame.time.Clock()
         sound.init()
