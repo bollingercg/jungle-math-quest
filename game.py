@@ -1360,14 +1360,15 @@ class Game:
         self.blit_low()
         s = self.screen
         draw_text(s, "MASTER ARCHAEOLOGIST!", 48, GOLD, (W // 2, 70), "center", px=2, shadow=INK)
-        chunky_box(s, (240, 540, 800, 160), (255, 240, 195), light=WHITE)
+        chunky_box(s, (240, 536, 800, 176), (255, 240, 195), light=WHITE)
         draw_text(s, f"You opened the {self.w.goal} and found all {len(self.w.relics)} relics!", 34, INK,
-                  (W // 2, 580), "center")
-        draw_text(s, f"Stars: {self.stars}     Right on the first try: {self.right_first} of {self.answered}"
-                  f"     {self.w.secret.capitalize()}s: {len(self.groves_found)} of {len(self.w.groves)}"
+                  (W // 2, 568), "center")
+        draw_text(s, f"Stars: {self.stars}     Right on the first try: {self.right_first} of {self.answered}",
+                  30, INK, (W // 2, 604), "center")
+        draw_text(s, f"{self.w.secret.capitalize()}s: {len(self.groves_found)} of {len(self.w.groves)}"
                   f"     Challenge relics: {sum(self.challenge_found)} of {len(self.challenge_found)}",
-                  30, INK, (W // 2, 620), "center")
-        draw_text(s, "Press ENTER to play again", 28, (110, 60, 20), (W // 2, 662), "center")
+                  30, INK, (W // 2, 634), "center")
+        draw_text(s, "Press ENTER to play again", 28, (110, 60, 20), (W // 2, 676), "center")
         self.buttons.append((s.get_rect(), "again"))
 
 
