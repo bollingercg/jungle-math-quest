@@ -185,6 +185,7 @@ class Challenge:
         self.questions = make_questions(topic, level, n)
         self.i = 0
         self.first_try = 0
+        self.missed = 0              # questions that ran out of tries
         self.new_question()
 
     def new_question(self):
@@ -1060,6 +1061,7 @@ class Game:
                     ch.input = ""
             else:
                 ch.state = "reveal"
+                ch.missed += 1
                 self.answered += 1
 
     def next_question(self):
@@ -1067,6 +1069,13 @@ class Game:
         ch.i += 1
         if not ch.done:
             ch.new_question()
+            return
+        if ch.site is not None and ch.missed:
+            # the relic stays buried until every question is answered right
+            self.scene = "map"
+            self.save_game()
+            self.say(f"So close! You missed {ch.missed} question{'s' if ch.missed != 1 else ''}, "
+                     "so the relic is still buried. Step off and back on to dig again!", 6)
             return
         self.stars += ch.first_try
         if ch.site is not None:
