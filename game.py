@@ -6,9 +6,7 @@ diameter, measurement units, times-as-many & equations, factors & multiples)
 to unearth the lost relics.
 Find them all to open the Lost Temple (or the Old Hollow Manor)!
 """
-import json
 import math
-import os
 import random
 import sys
 import warnings
@@ -18,6 +16,7 @@ import pygame
 import art
 import autumn
 import diagrams
+import profiles
 import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
@@ -48,13 +47,18 @@ LEAF_LAYERS = [(1.15, 61, 60, (2, 4), 1),
 LEAF_FRAME_SOLID, LEAF_FRAME_FADE, LEAF_FRAME_ALPHA = 15, 30, 115
 MINI_PAD, MINI_HEAD, MINI_FOOT = 16, 44, 34   # treasure map frame: side padding, title, legend
 
-SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
-
 INK = C["ink"]
 WHITE = (255, 255, 255)
 GOLD = PAL["Y"]
 PRAISE = ["Great digging!", "You got it!", "Awesome, explorer!", "Brilliant!",
           "Super smart!", "Treasure-tastic!", "Way to go!", "Perfect!"]
+
+AVATAR_ROWS = {"toucan": art.TOUCAN, "owl": autumn.OWL, "ghost": autumn.GHOST,
+               **{k: rows for k, rows in {**art.RELIC_ROWS, **autumn.RELIC_ROWS}.items()
+                  if k in profiles.AVATARS}}
+RANK_NAMES = {1: "Explorer", 2: "Expert"}
+CARD_W, CARD_H, CARD_GAP = 280, 120, 20
+GRID_X, GRID_Y = (W - 4 * CARD_W - 3 * CARD_GAP) // 2, 150
 
 STAR_ROWS = [
     ".....Y.....",
@@ -156,28 +160,6 @@ class Particles:
             pygame.draw.rect(low, col, (int(x), int(y), 2, 2))
 
 
-# ------------------------------------------------------------------ saves
-def read_saves():
-    """Saved games, one per world key ({} if there's no save file yet)."""
-    try:
-        with open(SAVE_FILE) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def write_saves(data):
-    tmp = SAVE_FILE + ".tmp"   # write then swap, so a crash can't leave half a save
-    try:
-        with open(tmp, "w") as f:
-            json.dump(data, f)
-        os.replace(tmp, SAVE_FILE)
-    except OSError:
-        return False
-    return True
-
-
 # --------------------------------------------------------------- challenge
 class Challenge:
     def __init__(self, topic, level, n, site=None):
@@ -229,19 +211,31 @@ class Game:
         self.low = pygame.Surface((LW, LH))
         self.clock = pygame.time.Clock()
         sound.init()
+        self.store = profiles.Store()
+        self.profiles = self.store.load()
+        self.profile = None            # who's playing (picked on the "Who's playing?" screen)
+        sound.animals_on = bool(self.store.settings.get("sound", True))
+        if self.store.settings.get("fullscreen"):
+            pygame.display.toggle_fullscreen()
 
         self.player_frames = [art.sprite(f) for f in art.PLAYER_FRAMES]
         self.star = art.sprite(STAR_ROWS)
         self.ghost = art.sprite(autumn.GHOST)
         self.ghost.set_alpha(190)
+        self.avatar_imgs = {k: art.sprite(rows) for k, rows in AVATAR_ROWS.items()}
         self.particles = Particles()
         self.t = 0.0
         self.next_animal = 2.0         # seconds until the next animal call
         self.level = 1
-        self.scene = "title"
+        self.scene = "profiles"
+        self.page = 0                  # page of explorer cards
+        self.cursor = 0                # card picked with the arrow keys
+        self.form = None               # the name / avatar form, when making or renaming an explorer
+        self.pin = None                # the PIN pad, when a grown-up is getting in
+        self.chosen = None             # the explorer a grown-up is looking at
+        self.confirm_delete = False    # DELETE pressed once: press again to be sure
         self.buttons = []
         self._world_assets = {}
-        self.saves = read_saves()
         self.saved_flash = 0.0         # seconds left to show "Game saved!"
         self.set_world(0)
 
@@ -353,6 +347,11 @@ class Game:
         return bool(self.stars or any(self.found) or any(self.challenge_found)
                     or self.groves_found or self.chests_open)
 
+    @property
+    def saves(self):
+        """This explorer's saved games, one per world key."""
+        return self.profile["saves"]
+
     def save_game(self):
         """Remember this world's progress so the player can CONTINUE later."""
         self.saves[self.w.key] = dict(
@@ -371,18 +370,23 @@ class Game:
             pos=[self.px, self.py],
             facing=self.facing,
         )
-        if write_saves(self.saves):
+        if self.store.save(self.profile):
             self.saved_flash = 2.0
 
     def autosave(self):
         """Save on the way out, unless this is a brand-new game that hasn't
-        done anything yet (so it can't wipe out an older save)."""
+        done anything yet (so it can't wipe out an older save). The explorer's
+        stats are kept either way."""
+        if self.profile is None:
+            return
         if self.scene in ("map", "challenge", "relic") and self.has_progress:
             self.save_game()
+        else:
+            self.store.save(self.profile)
 
     def delete_save(self):
-        if self.saves.pop(self.w.key, None) is not None:
-            write_saves(self.saves)
+        self.saves.pop(self.w.key, None)
+        self.store.save(self.profile)
 
     def load_game(self):
         """Pick up this world's saved game. Returns False if the save is unusable."""
@@ -469,17 +473,19 @@ class Game:
             self.saved_flash = max(0.0, self.saved_flash - dt)
             for e in pygame.event.get():
                 if e.type == pygame.QUIT:
-                    self.autosave()
-                    pygame.quit()
-                    sys.exit()
+                    self.quit()
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
                     pygame.display.toggle_fullscreen()
+                    self.store.settings["fullscreen"] = not self.store.settings.get("fullscreen")
+                    self.store.save_settings()
                     continue
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_m and self.scene == "map":
                     self.toggle_treasure_map()
                     continue
-                if e.type == pygame.KEYDOWN and e.key == pygame.K_s:
+                if e.type == pygame.KEYDOWN and e.key == pygame.K_s and not self.typing:
                     on = sound.toggle_animals()
+                    self.store.settings["sound"] = on
+                    self.store.save_settings()
                     if self.scene == "map":
                         self.say(f"{self.w.animal_label} {'ON!' if on else 'OFF.'}", 2)
                     continue
@@ -533,16 +539,400 @@ class Game:
         if enabled:
             self.buttons.append((r, action))
 
+    # -------------------------------------------------------- explorers
+    @property
+    def typing(self):
+        """True while letter keys spell a name (so S doesn't switch the sounds off)."""
+        return self.scene == "form"
+
+    def to_profiles(self):
+        """Back to "Who's playing?"."""
+        self.profile, self.chosen = None, None
+        self.profiles = self.store.load()
+        self.cursor = self.page = 0
+        self.scene = "profiles"
+
+    def choose(self, p):
+        self.profile = p
+        keys = [w.key for w in WORLDS]
+        self.set_world(keys.index(p["last_world"]) if p["last_world"] in keys else 0)
+        self.scene = "title"
+        sound.play("dig")
+
+    def avatar_img(self, key, size):
+        img = self.avatar_imgs.get(key) or self.avatar_imgs[profiles.AVATARS[0]]
+        return pygame.transform.scale_by(img, max(1, size // max(img.get_size())))
+
+    def explorer_badge(self, p, pos):
+        img = self.avatar_img(p["avatar"], 40)
+        chunky_box(self.screen, (*pos, img.get_width() + 24 + render(p["name"], 34, INK).get_width() + 20, 56),
+                   profiles.COLORS[p["color"]], light=WHITE)
+        self.screen.blit(img, img.get_rect(midleft=(pos[0] + 12, pos[1] + 28)))
+        draw_text(self.screen, p["name"], 34, INK, (pos[0] + img.get_width() + 24, pos[1] + 28), "midleft")
+
+    def draw_card(self, rect, item, selected):
+        r = pygame.Rect(rect)
+        hover = r.collidepoint(pygame.mouse.get_pos())
+        if selected:
+            chunky_box(self.screen, r.inflate(16, 16), GOLD, border=GOLD)
+        chunky_box(self.screen, r.move(0, 4), INK)
+        r = r.move(0, -2 if hover else 0)
+        if item == "new":
+            chunky_box(self.screen, r, (70, 55, 120), light=(120, 105, 180))
+            draw_text(self.screen, "+  NEW EXPLORER", 36, WHITE, r.center, "center")
+            return
+        chunky_box(self.screen, r, profiles.COLORS[item["color"]], light=WHITE)
+        img = self.avatar_img(item["avatar"], 72)
+        self.screen.blit(img, img.get_rect(center=(r.x + 56, r.centery)))
+        draw_text(self.screen, item["name"], 40, INK, (r.x + 104, r.y + 26))
+        s = item["stats"]
+        draw_text(self.screen, f"{s['relics']} relic{'s' if s['relics'] != 1 else ''}"
+                  f"   {s['wins']} win{'s' if s['wins'] != 1 else ''}", 26, INK, (r.x + 104, r.y + 66))
+
+    def page_count(self, n):
+        return max(1, -(-n // profiles.PER_PAGE))
+
+    def grid_event(self, e, n):
+        """Arrow keys and paging for a grid of n cards. Returns ("pick", i) / "pgprev" / "pgnext" / None."""
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            step = {pygame.K_LEFT: -1, pygame.K_RIGHT: 1, pygame.K_UP: -4, pygame.K_DOWN: 4}.get(e.key)
+            if step:
+                self.cursor = min(max(self.cursor + step, 0), n - 1)
+                self.page = self.cursor // profiles.PER_PAGE
+                sound.play("click")
+            elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE) and n:
+                action = ("pick", self.cursor)
+        if action in ("pgprev", "pgnext"):
+            pages = self.page_count(n)
+            self.page = (self.page + (1 if action == "pgnext" else -1)) % pages
+            self.cursor = min(self.page * profiles.PER_PAGE, n - 1)
+            sound.play("click")
+            return None
+        if isinstance(action, tuple) and action[0] == "pick":
+            self.cursor = action[1]
+        return action
+
+    def draw_grid(self, items):
+        per = profiles.PER_PAGE
+        pages = self.page_count(len(items))
+        self.page = min(self.page, pages - 1)
+        for i, item in enumerate(items[self.page * per:(self.page + 1) * per]):
+            idx = self.page * per + i
+            rect = pygame.Rect(GRID_X + (i % 4) * (CARD_W + CARD_GAP), GRID_Y + (i // 4) * (CARD_H + CARD_GAP),
+                               CARD_W, CARD_H)
+            self.draw_card(rect, item, idx == self.cursor)
+            self.buttons.append((rect, ("pick", idx)))
+        if pages > 1:
+            self.button((GRID_X, 580, 72, 64), "<", (255, 238, 150), "pgprev", 44)
+            self.button((W - GRID_X - 72, 580, 72, 64), ">", (255, 238, 150), "pgnext", 44)
+            draw_text(self.screen, f"Page {self.page + 1} of {pages}", 26, WHITE, (W // 2, 130), "center",
+                      shadow=INK)
+
+    def draw_backdrop(self, heading):
+        self.low.blit(self.backdrop, (0, 0))
+        self.blit_low()
+        draw_text(self.screen, heading, 52, INK, (W // 2 + 6, 66), "center", px=2)
+        draw_text(self.screen, heading, 52, GOLD, (W // 2, 60), "center", px=2)
+
+    def event_profiles(self, e):
+        items = self.profiles + ["new"]
+        action = self.grid_event(e, len(items))
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_n:
+                action = ("pick", len(self.profiles))
+            elif e.key == pygame.K_g:
+                action = "grownups"
+            elif e.key in (pygame.K_ESCAPE, pygame.K_q):
+                action = "quit"
+        if action == "quit":
+            self.quit()
+        elif action == "grownups":
+            sound.play("click")
+            self.pin = {"digits": "", "first": None, "msg": "", "shake": 0.0}
+            self.scene = "pin"
+        elif isinstance(action, tuple):
+            item = items[action[1]]
+            if item == "new":
+                self.open_form()
+            else:
+                self.choose(item)
+
+    def draw_profiles(self):
+        self.draw_backdrop("WHO'S PLAYING?")
+        self.draw_grid(self.profiles + ["new"])
+        self.button((372, 580, 256, 64), "GROWN-UPS  (G)", (200, 190, 220), "grownups", 30)
+        self.button((652, 580, 256, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 30)
+        draw_text(self.screen, "Click your card, or pick it with the ARROW KEYS + ENTER.   N: new explorer", 26,
+                  WHITE, (W // 2, 676), "center", shadow=INK)
+
+    # ------------------------------------------------- name / avatar form
+    def open_form(self, p=None):
+        """Make a new explorer, or (p given, for a grown-up) change one."""
+        sound.play("click")
+        self.form = {"profile": p, "name": p["name"] if p else "", "error": "",
+                     "avatar": profiles.AVATARS.index(p["avatar"]) if p else random.randrange(len(profiles.AVATARS)),
+                     "color": p["color"] if p else random.randrange(len(profiles.COLORS))}
+        self.scene = "form"
+
+    def event_form(self, e):
+        f = self.form
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                action = "cancel"
+            elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                action = "done"
+            elif e.key == pygame.K_BACKSPACE:
+                f["name"] = f["name"][:-1]
+            elif e.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                action = ("avatar", (f["avatar"] + (1 if e.key == pygame.K_RIGHT else -1)) % len(profiles.AVATARS))
+            elif e.key in (pygame.K_UP, pygame.K_DOWN):
+                action = ("color", (f["color"] + (1 if e.key == pygame.K_DOWN else -1)) % len(profiles.COLORS))
+            elif (e.unicode.isalnum() or e.unicode in " -'") and e.unicode.isprintable() \
+                    and len(f["name"]) < profiles.NAME_MAX and (f["name"] or e.unicode != " "):
+                f["name"] += e.unicode
+                f["error"] = ""
+        if isinstance(action, tuple):
+            f[action[0]] = action[1]
+            sound.play("click")
+        elif action == "cancel":
+            sound.play("click")
+            self.scene = "explorer" if f["profile"] else "profiles"
+        elif action == "done":
+            p = f["profile"]
+            f["error"] = self.store.name_problem(f["name"], self.profiles, exclude=p and p["id"])
+            if f["error"]:
+                sound.play("bump")
+                return
+            avatar = profiles.AVATARS[f["avatar"]]
+            if p:
+                p.update(name=f["name"].strip(), avatar=avatar, color=f["color"])
+                self.store.save(p)
+                sound.play("correct")
+                self.scene = "explorer"
+            else:
+                p = self.store.create(f["name"], avatar, f["color"])
+                self.profiles = self.store.load()
+                self.choose(next(q for q in self.profiles if q["id"] == p["id"]))
+
+    def draw_form(self):
+        f = self.form
+        self.draw_backdrop("CHANGE EXPLORER" if f["profile"] else "NEW EXPLORER")
+        s = self.screen
+        chunky_box(s, (200, 116, 880, 548), (40, 30, 80))
+        draw_text(s, "Your name:", 34, WHITE, (240, 146))
+        chunky_box(s, (240, 180, 800, 72), (255, 240, 195), light=WHITE)
+        cursor = "_" if int(self.t * 2) % 2 else " "
+        draw_text(s, f["name"] + cursor, 48, INK, (264, 216), "midleft")
+        if f["error"]:
+            draw_text(s, f["error"], 28, (255, 120, 100), (240, 262))
+        draw_text(s, "Your picture:  (LEFT / RIGHT)", 30, WHITE, (240, 300))
+        for i, key in enumerate(profiles.AVATARS):
+            r = pygame.Rect(240 + i * 67, 334, 60, 60)
+            if i == f["avatar"]:
+                chunky_box(s, r.inflate(12, 12), GOLD, border=GOLD)
+            chunky_box(s, r, profiles.COLORS[f["color"]])
+            img = self.avatar_img(key, 44)
+            s.blit(img, img.get_rect(center=r.center))
+            self.buttons.append((r, ("avatar", i)))
+        draw_text(s, "Your color:  (UP / DOWN)", 30, WHITE, (240, 420))
+        for i, col in enumerate(profiles.COLORS):
+            r = pygame.Rect(240 + i * 100, 454, 84, 48)
+            if i == f["color"]:
+                chunky_box(s, r.inflate(12, 12), GOLD, border=GOLD)
+            chunky_box(s, r, col, light=WHITE)
+            self.buttons.append((r, ("color", i)))
+        self.button((380, 560, 240, 64), "DONE  (Enter)", (40, 235, 140), "done", 32)
+        self.button((660, 560, 240, 64), "CANCEL  (Esc)", (200, 190, 220), "cancel", 32)
+
+    # ------------------------------------------------------------- PIN pad
+    def event_pin(self, e):
+        pin = self.pin
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                action = "back"
+            elif e.key == pygame.K_BACKSPACE:
+                action = "del"
+            elif e.unicode.isdigit():
+                action = e.unicode
+        if action == "back":
+            sound.play("click")
+            self.scene = "profiles"
+        elif action == "del":
+            pin["digits"] = pin["digits"][:-1]
+        elif isinstance(action, str) and action.isdigit() and len(pin["digits"]) < 4:
+            pin["digits"] += action
+            sound.play("click")
+            if len(pin["digits"]) == 4:
+                self.pin_entered()
+
+    def pin_entered(self):
+        pin, typed = self.pin, self.pin["digits"]
+        pin["digits"] = ""
+        if self.store.has_pin:
+            if self.store.check_pin(typed):
+                return self.open_grownups()
+            pin["msg"] = "That's not the PIN. Try again."
+        elif pin["first"] is None:
+            pin["first"], pin["msg"] = typed, "Type it again to make sure."
+            return
+        elif typed == pin["first"]:
+            self.store.set_pin(typed)
+            return self.open_grownups()
+        else:
+            pin["first"], pin["msg"] = None, "Those didn't match. Make a new PIN."
+        pin["shake"] = 0.4
+        sound.play("wrong")
+
+    def update_pin(self, dt):
+        self.pin["shake"] = max(0.0, self.pin["shake"] - dt)
+
+    def draw_pin(self):
+        pin = self.pin
+        self.draw_backdrop("GROWN-UPS ONLY")
+        s = self.screen
+        chunky_box(s, (390, 116, 500, 580), (40, 30, 80))
+        setting = not self.store.has_pin
+        draw_text(s, "Make a 4-digit PIN" if setting else "Type the PIN", 36, WHITE, (W // 2, 150), "center")
+        dx = int(math.sin(self.t * 60) * 8) if pin["shake"] else 0
+        for i in range(4):
+            r = pygame.Rect(W // 2 - 150 + i * 78 + dx, 180, 66, 72)
+            chunky_box(s, r, (255, 240, 195), light=WHITE)
+            if i < len(pin["digits"]):
+                pygame.draw.circle(s, INK, r.center, 12)
+        draw_text(s, pin["msg"], 26, GOLD, (W // 2, 272), "center")
+        keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "back"]
+        for i, k in enumerate(keys):
+            r = (W // 2 - 162 + (i % 3) * 112, 296 + (i // 3) * 82, 100, 70)
+            label = {"del": "DEL", "back": "BACK"}.get(k, k)
+            self.button(r, label, (200, 190, 220) if k == "back" else (255, 238, 150), k, 40 if k.isdigit() else 28)
+        draw_text(s, "Forgot the PIN? Delete settings.json in the game folder." if not setting
+                  else "Only grown-ups can rename or remove explorers.", 22, (200, 220, 255), (W // 2, 642), "center")
+
+    # ------------------------------------------------------------ grown-ups
+    def open_grownups(self):
+        sound.play("correct")
+        self.profiles = self.store.load()
+        self.cursor = self.page = 0
+        self.scene = "grownup"
+
+    def event_grownup(self, e):
+        action = self.grid_event(e, len(self.profiles))
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
+            action = "back"
+        if action == "back":
+            sound.play("click")
+            self.to_profiles()
+        elif isinstance(action, tuple):
+            sound.play("click")
+            self.chosen, self.confirm_delete = self.profiles[action[1]], False
+            self.scene = "explorer"
+
+    def draw_grownup(self):
+        self.draw_backdrop("GROWN-UPS")
+        if self.profiles:
+            self.draw_grid(self.profiles)
+        else:
+            draw_text(self.screen, "No explorers yet.", 40, WHITE, (W // 2, 300), "center", shadow=INK)
+        self.button((512, 580, 256, 64), "DONE  (Esc)", (200, 190, 220), "back", 30)
+        draw_text(self.screen, "Pick an explorer to see their stats, rename them, lock their rank or remove them.",
+                  26, WHITE, (W // 2, 676), "center", shadow=INK)
+
+    def event_explorer(self, e):
+        p = self.chosen
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            action = {pygame.K_ESCAPE: "back", pygame.K_r: "rename", pygame.K_l: "lock",
+                      pygame.K_d: "delete"}.get(e.key, action)
+        if action != "delete":
+            self.confirm_delete = False
+        if action == "back":
+            sound.play("click")
+            self.scene = "grownup"
+        elif action == "rename":
+            self.open_form(p)
+        elif action == "lock":
+            order = [None, *profiles.RANKS]
+            p["rank_lock"] = order[(order.index(p["rank_lock"]) + 1) % len(order)]
+            self.store.save(p)
+            sound.play("click")
+        elif action == "delete":
+            if not self.confirm_delete:
+                self.confirm_delete = True
+                sound.play("bump")
+                return
+            self.store.delete(p)
+            sound.play("wrong")
+            self.profiles = self.store.load()
+            self.cursor = self.page = 0
+            self.scene = "grownup"
+
+    def draw_explorer(self):
+        p, s = self.chosen, self.screen
+        self.draw_backdrop("GROWN-UPS")
+        chunky_box(s, (100, 116, 1080, 450), (40, 30, 80))
+        self.explorer_badge(p, (130, 136))
+        st = p["stats"]
+        pct = f" ({round(100 * st['right_first'] / st['answered'])}%)" if st["answered"] else ""
+        lines = [f"Relics found: {st['relics']}", f"Challenge relics: {st['challenge_relics']}",
+                 f"Games won: {st['wins']}", f"Questions answered: {st['answered']}",
+                 f"Right on the first try: {st['right_first']}{pct}"]
+        for i, line in enumerate(lines):
+            draw_text(s, line, 30, WHITE, (140, 214 + i * 36))
+        draw_text(s, "By topic", 30, GOLD, (600, 150))
+        draw_text(s, "answered   1st try", 24, (200, 220, 255), (1150, 154), "topright")
+        topics = [t for t in (*TOPICS, CHALLENGE_TOPIC) if t in st["topics"]]
+        for i, t in enumerate(topics):
+            done, first = st["topics"][t]
+            y = 186 + i * 34
+            pygame.draw.rect(s, TOPIC_COLOR[t], (600, y + 6, 14, 14))
+            draw_text(s, TOPIC_INFO[t][0], 26, WHITE, (622, y + 2))
+            draw_text(s, f"{done}        {round(100 * first / done) if done else 0}%", 26, WHITE,
+                      (1150, y + 2), "topright")
+        if not topics:
+            draw_text(s, "No questions answered yet.", 26, (200, 220, 255), (600, 190))
+        lock = {None: "ANY RANK", 1: "EXPLORER ONLY", 2: "EXPERT ONLY"}[p["rank_lock"]]
+        self.button((130, 590, 230, 64), "RENAME  (R)", (120, 210, 255), "rename", 30)
+        self.button((380, 590, 330, 64), f"RANK: {lock}  (L)", (255, 238, 150), "lock", 28)
+        self.button((730, 590, 230, 64), "REALLY DELETE?" if self.confirm_delete else "DELETE  (D)",
+                    (255, 110, 90), "delete", 28)
+        self.button((980, 590, 170, 64), "BACK", (200, 190, 220), "back", 30)
+        if self.confirm_delete:
+            draw_text(s, f"This removes {p['name']} and all their saved games. Press DELETE again to be sure.",
+                      26, GOLD, (W // 2, 682), "center", shadow=INK)
+
     # ----------------------------------------------------------- title
+    @property
+    def ranks(self):
+        """The ranks this explorer may pick (just one if a grown-up locked it)."""
+        lock = self.profile["rank_lock"]
+        return (lock,) if lock else profiles.RANKS
+
+    def start_game(self, level):
+        sound.play("dig")
+        self.level = level
+        self.profile["last_rank"], self.profile["last_world"] = level, self.w.key
+        self.store.save(self.profile)
+        self.lay_out(random.getrandbits(32))   # a brand-new map every game
+        self.reset()
+        self.scene = "map"
+
     def event_title(self, e):
         action = self.clicked_button(e)
         if e.type == pygame.KEYDOWN and e.key in (pygame.K_1, pygame.K_KP1):
             action = 1
         if e.type == pygame.KEYDOWN and e.key in (pygame.K_2, pygame.K_KP2):
             action = 2
+        if e.type == pygame.KEYDOWN and e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            last = self.profile["last_rank"]
+            action = last if last in self.ranks else self.ranks[0]
         if e.type == pygame.KEYDOWN and e.key == pygame.K_c and self.w.key in self.saves:
             action = "continue"
-        if e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_q):
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
+            action = "switch"
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_q:
             action = "quit"
         if e.type == pygame.KEYDOWN and e.key == pygame.K_LEFT:
             action = "prev"
@@ -553,21 +943,35 @@ class Game:
             self.set_world(self.world_i + (1 if action == "next" else -1))
             return
         if action == "quit":
-            pygame.quit()
-            sys.exit()
+            self.quit()
+        if action == "switch":
+            sound.play("click")
+            self.to_profiles()
+            return
         if action == "continue":
             sound.play("dig")
             if self.load_game():
+                self.profile["last_world"] = self.w.key
                 self.scene = "map"
             else:
                 self.delete_save()
                 sound.play("bump")
-        if action in (1, 2):
-            sound.play("dig")
-            self.level = action
-            self.lay_out(random.getrandbits(32))   # a brand-new map every game
-            self.reset()
-            self.scene = "map"
+        if action in self.ranks:
+            self.start_game(action)
+
+    def rank_buttons(self, y, h, gap, size):
+        """The rank buttons (only the locked one if a grown-up locked it); the last pick has a gold glow."""
+        last = self.profile["last_rank"]
+        for level in self.ranks:
+            label = "1  -  EXPLORER  (easier)" if level == 1 else "2  -  EXPERT  (harder)"
+            fill = (40, 235, 140) if level == 1 else (255, 150, 30)
+            if level == last and len(self.ranks) > 1:
+                chunky_box(self.screen, (404, y - 8, 472, h + 18), GOLD, border=GOLD)
+            self.button((412, y, 456, h), label, fill, level, size)
+            y += h + gap
+        if len(self.ranks) == 1:
+            draw_text(self.screen, "(your grown-up picked this rank)", 26, (200, 220, 255), (W // 2, y + 4),
+                      "center")
 
     def draw_title(self):
         self.low.blit(self.backdrop, (0, 0))
@@ -598,22 +1002,25 @@ class Game:
         save = self.saves.get(w.key)
         if save:
             relics = sum(bool(v) for v in save.get("found", []))
-            rank = "Expert" if save.get("level") == 2 else "Explorer"
+            rank = RANK_NAMES.get(save.get("level"), "Explorer")
             self.button((412, 244, 456, 64), f"C  -  CONTINUE  ({rank}, {relics}/{len(w.relics)} relics)",
                         (120, 210, 255), "continue", 30)
             draw_text(self.screen, "or start a new game:", 30, WHITE, (W // 2, 334), "center")
-            self.button((412, 352, 456, 60), "1  -  EXPLORER  (easier)", (40, 235, 140), 1, 34)
-            self.button((412, 424, 456, 60), "2  -  EXPERT  (harder)", (255, 150, 30), 2, 34)
-            self.button((462, 500, 356, 56), "QUIT  (Esc)", (200, 190, 220), "quit", 32)
+            self.rank_buttons(360, 56, 18, 34)
         else:
             draw_text(self.screen, "Choose your rank:", 38, WHITE, (W // 2, 258), "center")
-            self.button((412, 286, 456, 76), "1  -  EXPLORER  (easier)", (40, 235, 140), 1, 36)
-            self.button((412, 378, 456, 76), "2  -  EXPERT  (harder)", (255, 150, 30), 2, 36)
-            self.button((462, 470, 356, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 34)
-        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S", 26,
-                  (200, 220, 255), (W // 2, 580), "center")
+            self.rank_buttons(294, 72, 22, 36)
+        self.button((462, 530, 356, 56), "SWITCH EXPLORER  (Esc)", (200, 190, 220), "switch", 30)
+        self.explorer_badge(self.profile, (16, 16))
+        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S   Quit: Q", 26,
+                  (200, 220, 255), (W // 2, 620), "center")
         draw_text(self.screen, "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "") for t in TOPICS),
-                  26, WHITE, (W // 2, 650), "center", shadow=INK)
+                  26, WHITE, (W // 2, 660), "center", shadow=INK)
+
+    def quit(self):
+        self.autosave()
+        pygame.quit()
+        sys.exit()
 
     # ------------------------------------------------------------- map
     def event_map(self, e):
@@ -1046,6 +1453,7 @@ class Game:
                 ch.first_try += 1
                 self.right_first += 1
             self.answered += 1
+            profiles.record_answer(self.profile, ch.q.topic, ch.tries == 0)
             sound.play("correct")
             self.particles.burst(200, 90, 50)
         else:
@@ -1063,6 +1471,7 @@ class Game:
                 ch.state = "reveal"
                 ch.missed += 1
                 self.answered += 1
+                profiles.record_answer(self.profile, ch.q.topic, False)
 
     def next_question(self):
         ch = self.challenge
@@ -1084,10 +1493,12 @@ class Game:
                 idx = self.w.challenge_sites[ch.site]
                 self.challenge_found[idx] = True
                 self.relic_shown = ("challenge", idx)
+                profiles.record_relic(self.profile, challenge=True)
             else:
                 idx = self.w.site_relic[ch.site]
                 self.found[idx] = True
                 self.relic_shown = ("relic", idx)
+                profiles.record_relic(self.profile)
             self.build_map()
             self.scene = "relic"
             self.save_game()
@@ -1095,6 +1506,7 @@ class Game:
             self.particles.burst(160, 80, 120, speed=3.5)
         else:
             self.scene = "victory"
+            profiles.record_win(self.profile)
             self.delete_save()   # quest complete: the next game starts fresh
             sound.play("gate")
             self.particles.burst(160, 70, 200, speed=4)
