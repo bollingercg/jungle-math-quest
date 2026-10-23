@@ -1,7 +1,8 @@
 """Weather and the day / night cycle. Purely for looks: nothing here changes how
 the explorer moves or what they can do.
 
-The sky keeps a few "levels" (clouds, overcast, rain, snow, fog, storm) that
+The sky keeps a few "levels" (clouds, overcast, rain, snow, fog, storm, and
+the Lunar Base's dust and meteors) that
 ease toward the current weather's targets, so a sunny day clouds over, then
 the rain sets in, rather than flipping all at once.
 """
@@ -36,15 +37,17 @@ WEATHER = {
     "storm":    dict(label="Thunderstorm", clouds=1, overcast=1, rain=1.6, storm=1),
     "fog":      dict(label="Foggy", overcast=0.4, fog=1),
     "snow":     dict(label="Snowy", clouds=0.6, overcast=0.6, snow=1),
+    "dust":     dict(label="Dust storm", overcast=0.5, dust=1),
+    "meteors":  dict(label="Meteor shower", meteors=1),
 }
-LEVELS = ("clouds", "overcast", "rain", "snow", "fog", "storm")
+LEVELS = ("clouds", "overcast", "rain", "snow", "fog", "storm", "dust", "meteors")
 
 
 def _lerp(a, b, k):
     return tuple(int(x + (y - x) * k) for x, y in zip(a, b))
 
 
-def _fog_layer(w, h, seed=7):
+def _fog_layer(w, h, seed=7, color=(235, 238, 245)):
     """Soft drifting fog banks, twice the view wide so they can scroll and wrap."""
     rnd = random.Random(seed)
     s = pygame.Surface((w * 2, h), pygame.SRCALPHA)
@@ -52,15 +55,17 @@ def _fog_layer(w, h, seed=7):
         rw, rh = rnd.randrange(50, 120), rnd.randrange(14, 30)
         x, y = rnd.randrange(0, w * 2 - rw), rnd.randrange(-6, h - rh + 6)
         for k in range(3):  # stepped edges, thicker in the middle
-            pygame.draw.ellipse(s, (235, 238, 245, 60), (x + k * 6, y + k * 3, rw - k * 12, rh - k * 6))
+            pygame.draw.ellipse(s, (*color, 60), (x + k * 6, y + k * 3, rw - k * 12, rh - k * 6))
     return s
 
 
 class Sky:
-    def __init__(self, view, pool):
+    def __init__(self, view, pool, fireflies=True):
         self.view = pygame.Rect(view)       # low-res rect the map is drawn in
         self.pool = pool
+        self.fireflies = fireflies
         self.fog = _fog_layer(self.view.w, self.view.h)
+        self.haze = _fog_layer(self.view.w, self.view.h, seed=11, color=(176, 164, 150))
         self.reset()
 
     def reset(self):
@@ -69,6 +74,7 @@ class Sky:
         self.levels = dict.fromkeys(LEVELS, 0.0)
         self.next_change = random.uniform(45, 90)
         self.drops, self.splashes, self.flakes, self.flies = [], [], [], []
+        self.motes, self.streaks = [], []
         self.flash = 0.0
         self.thunder_in = None
         self.cam = None
@@ -160,8 +166,28 @@ class Sky:
             f[0] = (f[0] + dx + math.sin(f[2] * 1.3) * 0.3 + 0.1 - v.x) % v.w + v.x
             f[1] = (f[1] + dy + f[3] - v.y) % v.h + v.y
 
+        # dust storms blow grains of moon dust sideways across the view
+        want = int(self.levels["dust"] * 110)
+        while len(self.motes) < want:
+            self.motes.append([random.uniform(v.left, v.right), random.uniform(v.top, v.bottom),
+                               random.uniform(0.8, 1.8), random.random() < 0.3])
+        del self.motes[want:]
+        for m in self.motes:
+            m[0] = (m[0] + dx + m[2] * 1.6 - v.x) % v.w + v.x
+            m[1] = (m[1] + dy + math.sin(m[0] * 0.2) * 0.15 - v.y) % v.h + v.y
+
+        # meteor showers: bright streaks that burn across the sky and are gone
+        if random.random() < self.levels["meteors"] * dt * 2.2:
+            self.streaks.append([random.uniform(v.left, v.right + 80), v.top - 6, 0.0,
+                                 random.uniform(2.6, 3.8), random.uniform(0.5, 0.9)])
+        for st in self.streaks:
+            st[0] += dx - st[3]
+            st[1] += dy + st[3] * 0.55
+            st[2] += dt
+        self.streaks = [st for st in self.streaks if st[2] < st[4] and st[1] < v.bottom]
+
         # fireflies come out after dark when it isn't pouring
-        want = int(self.darkness * 14 * (1 - min(1.0, rain + snow)))
+        want = int(self.darkness * 14 * (1 - min(1.0, rain + snow))) if self.fireflies else 0
         while len(self.flies) < want:
             self.flies.append([random.uniform(v.left, v.right), random.uniform(v.top, v.bottom),
                                random.uniform(0, 6)])
@@ -192,7 +218,14 @@ class Sky:
     def draw_ground(self, low, cam_x):
         """Fog and a dusting of snow: drawn before the light tint so night darkens them too."""
         v = self.view
-        snow, fog = self.levels["snow"], self.levels["fog"]
+        snow, fog, dust = self.levels["snow"], self.levels["fog"], self.levels["dust"]
+        if dust > 0.01:
+            low.fill((int(48 * dust), int(44 * dust), int(40 * dust)), v, special_flags=pygame.BLEND_RGB_ADD)
+            hw = self.haze.get_width()
+            x = -int(pygame.time.get_ticks() / 1000 * 14 + cam_x * 0.6) % hw
+            self.haze.set_alpha(int(255 * dust))
+            low.blit(self.haze, (v.x + x - hw, v.y))
+            low.blit(self.haze, (v.x + x, v.y))
         if snow > 0.01:
             low.fill((int(55 * snow), int(55 * snow), int(62 * snow)), v, special_flags=pygame.BLEND_RGB_ADD)
         if fog > 0.01:
@@ -226,6 +259,17 @@ class Sky:
                 pygame.draw.rect(low, snow_c, (int(x), int(y), 2, 2))
             else:
                 low.set_at((int(x), int(y)), snow_c)
+        dust_c = lit((214, 200, 184), 0.5)
+        for x, y, _, big in self.motes:
+            low.set_at((int(x), int(y)), dust_c)
+            if big:
+                low.set_at((int(x) + 1, int(y)), dust_c)
+        for x, y, age, speed, life in self.streaks:
+            fade = min(1.0, 3 * (1 - age / life))
+            tail = [(x + k * 1.6, y - k * 0.9) for k in range(8)]   # a hot head and a tail that cools to orange
+            for k, (p0, p1) in enumerate(zip(tail, tail[1:])):
+                col = (255, 255 - 24 * k, max(0, 235 - 40 * k))
+                pygame.draw.line(low, tuple(int(c * fade) for c in col), p0, p1)
         for x, y, ph in self.flies:
             if math.sin(ph * 3) > -0.2:
                 low.set_at((int(x), int(y)), (220, 255, 120))

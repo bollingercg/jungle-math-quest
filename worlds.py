@@ -1,4 +1,4 @@
-"""The overworlds you can explore: the steamy jungle and Autumn Hollow.
+"""The overworlds you can explore: the steamy jungle, Autumn Hollow and the Lunar Base.
 Each new game gets a freshly generated map (mapgen.py) in the same legend as
 the original hand-drawn maps below.
 
@@ -10,10 +10,13 @@ Map legend (shared by both worlds):
   Autumn Hollow adds:
     Z cornstalks   P pumpkin   J jack-o'-lantern   H hay bale   F fence   C scarecrow
     ; graveyard ground   R tombstone   I iron fence   K dead tree   v pumpkin-patch soil   W giant pumpkin
+  The Lunar Base reuses T (boulders), ~ (a rille, or moon canyon) and # (base hull), and adds:
+    f landing-pad plating   A solar array   V rover   N antenna dish   L lander
 Each canopy map uses one letter per secret grove; '.' means open sky.
 """
 import art
 import autumn
+import lunar
 import mapgen
 from art import TILE
 
@@ -36,6 +39,8 @@ class World:
     """One explorable overworld: its map, relics, art and flavor text.
     The map written out below is the original hand-drawn one; every new game
     gets its own procedurally generated map instead (see generate)."""
+    cloud_shadows = True   # clouds drift their shadows over the map in cloudy weather
+    fireflies = True       # fireflies come out at night
 
     def __init__(self, **kw):
         self.__dict__.update(kw)
@@ -322,4 +327,43 @@ AUTUMN = World(
     animal_label="Spooky forest sounds",
 )
 
-WORLDS = [JUNGLE, AUTUMN]
+# The Lunar Base has no hand-drawn map: its "classic" layout is just one drawn from a fixed seed.
+LUNAR_SOLID = set("T~#GAVNL")
+LUNAR_MAP = mapgen.generate("lunar", 0, LUNAR_SOLID, len(lunar.RELICS), len(lunar.CHALLENGE_RELICS))
+
+LUNAR = World(
+    key="lunar",
+    name="Lunar Base",
+    title="LUNAR BASE QUEST",
+    title_colors=((30, 60, 160), (250, 250, 255)),
+    tagline="Moon rocks, rovers and a secret space base!",
+    **LUNAR_MAP,
+    solid=LUNAR_SOLID,
+    relics=lunar.RELICS,
+    challenge_relics=lunar.CHALLENGE_RELICS,
+    relic_rows=lunar.RELIC_ROWS,
+    art=lunar,
+    walls="#G",
+    shadow=lunar.SHADOW,
+    sun=lunar.SUN,
+    vignette=170,
+    glows={"N": (255, 90, 90)},
+    guide="Professor Beep",
+    guide_rows=lunar.BEEP,
+    goal="Moon Base Alpha",
+    goal_hint="Walk up the landing-pad path to the airlock door!",
+    secret="hidden crater",
+    secret_cover="the dark crater shadows",
+    secret_found="Ooh, a hidden crater in the shadows!",
+    chest_found="A hidden supply crate!",
+    grove_icon=lunar.CRATER,
+    grove_color=(140, 170, 255),
+    critters="dust",
+    cloud_shadows=False,
+    fireflies=False,
+    weather=("clear", "clear", "clear", "dust", "meteors"),
+    animals=("beep", "static", "ping", "radio", "rover", "comms"),
+    animal_label="Radio chatter and rover sounds",
+)
+
+WORLDS = [JUNGLE, AUTUMN, LUNAR]
