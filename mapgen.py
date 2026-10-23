@@ -30,7 +30,7 @@ def _pad(core, doors, floor):
                             "W": ((i + 1, 0), (0, 1)), "E": ((i + 1, w + 1), (0, -1))}[side]
         p[r][c] = "e"
         r, c = r + dr, c + dc
-        while 0 < r <= h and 0 < c <= w and p[r][c] in " #ZFI~ruOAVNL":
+        while 0 < r <= h and 0 < c <= w and p[r][c] in " #ZFI~ruOAVNLBCPQW":
             p[r][c] = floor
             r, c = r + dr, c + dc
     return p
@@ -265,6 +265,71 @@ def crater(rnd):
     return dict(patch=_pad(core, doors[:rnd.randint(2, 3)], "."))
 
 
+# ------------------------------------------------------------ camp landmarks
+def stadium(rnd):
+    """The Grand Stadium, with a cone-lined path up to its tunnel gate."""
+    w, h = rnd.choice((13, 15, 17)), rnd.randint(4, 5)
+    gc = w // 2 + 1
+    p = [[" "] * (w + 2) for _ in range(h + 3)]
+    for r in range(h):
+        for c in range(w):
+            p[r][c + 1] = "#"
+    p[h - 1][gc] = "G"
+    p[h - 1][0] = p[h - 1][w + 1] = "P"
+    for r in (h, h + 1):
+        p[r][gc - 1], p[r][gc], p[r][gc + 1] = "C", ":", "C"
+    p[h + 2][gc] = "e"
+    return dict(patch=p, goal=(h, gc))
+
+
+def cone_course(rnd):
+    """A blue training mat with rows of cones to weave through."""
+    w, h = rnd.choice((9, 11)), rnd.choice((7, 9))
+    core = [["f"] * w for _ in range(h)]
+    for r in range(1, h - 1, 2):
+        for c in range(1, w - 1, 2):
+            if rnd.random() < 0.85:
+                core[r][c] = "C"
+    doors = [(rnd.choice("NS"), 2 * rnd.randrange(1, (w - 1) // 2)),
+             (rnd.choice("WE"), 2 * rnd.randrange(1, (h - 1) // 2))]
+    return dict(patch=_pad(core, doors[:rnd.randint(1, 2)], "f"))
+
+
+def tire_run(rnd):
+    """A sandy obstacle course of stacked tires, with a water cooler at the start."""
+    w, h = rnd.choice((9, 11, 13)), rnd.choice((7, 9))
+    core = [["v"] * w for _ in range(h)]
+    for r in range(1, h - 1, 2):
+        for c in range(1, w - 1, 2):
+            if rnd.random() < 0.7:
+                core[r][c] = "Q"
+    core[0][0] = "W"
+    doors = [(rnd.choice("NS"), 2 * rnd.randrange(1, (w - 1) // 2)),
+             (rnd.choice("WE"), 2 * rnd.randrange(1, (h - 1) // 2))]
+    return dict(patch=_pad(core, doors, "v"))
+
+
+def bleacher_yard(rnd):
+    """A practice field with rows of bleachers along both sides and flagpoles at the corners."""
+    w, h = rnd.randint(11, 14), rnd.randint(8, 10)
+    core = [[("," if rnd.random() < 0.1 else ".") for _ in range(w)] for _ in range(h)]
+    for c in range(w):
+        core[0][c] = core[-1][c] = "B"
+    core[1][0] = core[1][-1] = core[-2][0] = core[-2][-1] = "P"
+    inner = [(r, c) for r in range(2, h - 2) for c in range(2, w - 2)]
+    for r, c in rnd.sample(inner, max(2, len(inner) // 10)):
+        core[r][c] = "C"
+    doors = [("W", rnd.randint(3, h - 4)), ("E", rnd.randint(3, h - 4))]
+    return dict(patch=_pad(core, doors, "."))
+
+
+def lodge(rnd):
+    """A camp lodge, just for scenery."""
+    w, h = rnd.randint(5, 7), 3
+    core = [["#"] * w for _ in range(h)]
+    return dict(patch=_pad(core, [], "."))
+
+
 THEMES = {
     # river: "v" runs top to bottom, "h" left to right; (min, max) width
     # decor: (solid props, what they stand beside, share of those spots to fill)
@@ -273,6 +338,9 @@ THEMES = {
     "autumn": dict(river="h", river_w=(2, 3), goal=manor,
                    landmarks=(corn_maze, graveyard, pumpkin_patch, hay_farm),
                    clearings=(12, 16), flowers=0.15, decor=("PPJ", ":", 0.12)),
+    "camp": dict(river="h", river_w=(2, 3), goal=stadium,
+                 landmarks=(cone_course, tire_run, bleacher_yard, lodge),
+                 clearings=(13, 17), flowers=0.18, decor=("CCW", ":", 0.08)),
     "lunar": dict(river="v", river_w=(2, 3), goal=moon_base,
                   landmarks=(landing_site, solar_farm, rover_depot, crater),
                   clearings=(14, 18), flowers=0.2, decor=("NV", ":", 0.06)),

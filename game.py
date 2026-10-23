@@ -1,11 +1,11 @@
 """Jungle Relic Quest - a pixel-art math adventure for 4th graders.
 
-Explore the jungle, spooky Autumn Hollow or the Lunar Base
+Explore the jungle, spooky Autumn Hollow, the Lunar Base or the Training Camp
 as an archaeologist, dig at the X marks, and answer math questions (division,
 perimeter, area, radius & diameter, measurement units, times-as-many &
 equations, factors & multiples) to unearth the lost relics.
 Find them all to open the Lost Temple (or the Old Hollow Manor, Moon Base
-Alpha)!
+Alpha or the Grand Stadium)!
 """
 import math
 import random
@@ -16,6 +16,7 @@ import pygame
 
 import art
 import autumn
+import camp
 import diagrams
 import lunar
 import profiles
@@ -59,10 +60,12 @@ AVATAR_ROWS = {"toucan": art.TOUCAN, "owl": autumn.OWL, "ghost": autumn.GHOST,
                **{k: rows for k, rows in {**art.RELIC_ROWS, **autumn.RELIC_ROWS}.items()
                   if k in profiles.AVATARS}}
 # the specks that drift about each world (and how many), and what bursts out of a secret grove
+# (the jungle and the camp both have butterflies, so the burst is keyed by world instead)
 CRITTERS = {"butterflies": ([PAL["M"], PAL["Y"], PAL["C"], PAL["O"]], 7),
             "leaves": (autumn.FALLEN, 16),
             "dust": (lunar.DUST, 12)}
-GROVE_BURST = {"jungle": [PAL[c] for c in "GgYC"], "autumn": autumn.FALLEN, "lunar": lunar.DUST}
+GROVE_BURST = {"jungle": [PAL[c] for c in "GgYC"], "autumn": autumn.FALLEN, "lunar": lunar.DUST,
+               "camp": camp.CONFETTI}
 RANK_NAMES = {1: "Explorer", 2: "Expert"}
 CARD_W, CARD_H, CARD_GAP = 280, 120, 20
 GRID_X, GRID_Y = (W - 4 * CARD_W - 3 * CARD_GAP) // 2, 150

@@ -213,11 +213,37 @@ def _comms(rate):
     return sum((_seg(rate, 0.07, f, f, wave="square") + _gap(rate, 0.03) for f in (1000, 1250, 1500, 2000)), [])
 
 
+# ------------------------------------------------------------- training camp
+def _whistle(rate):
+    return (_seg(rate, 0.12, 2500, 2700, vib=(40, 0.04), noise=0.1) + _gap(rate, 0.08)
+            + _seg(rate, 0.4, 2700, 2600, vib=(40, 0.04), noise=0.1))
+
+
+def _cheer(rate):
+    return (_seg(rate, 0.3, 300, 420, noise=0.85, am=(7, 0.35))
+            + _seg(rate, 0.5, 420, 360, noise=0.85, am=(7, 0.35)))
+
+
+def _bounce(rate):
+    out = []
+    for gap, pitch in ((0.26, 150), (0.2, 135), (0.15, 120), (0.1, 110), (0.06, 100)):
+        out += _seg(rate, 0.05, pitch, pitch * 0.6) + _gap(rate, gap)
+    return out
+
+
+def _clap(rate):
+    out = []
+    for _ in range(4):
+        out += _seg(rate, 0.04, 1500, 1500, noise=1.0) + _gap(rate, 0.14)
+    return out
+
+
 ANIMALS = {"frog": _frog, "monkey": _monkey, "parrot": _parrot,
            "songbird": _songbird, "toucan": _toucan, "elephant": _elephant,
            "owl": _owl, "crow": _crow, "cricket": _cricket, "wolf": _wolf,
            "ghost": _ghost, "cat": _cat,
-           "beep": _beep, "static": _static, "ping": _ping, "radio": _radio, "rover": _rover, "comms": _comms}
+           "beep": _beep, "static": _static, "ping": _ping, "radio": _radio, "rover": _rover, "comms": _comms,
+           "whistle": _whistle, "cheer": _cheer, "bounce": _bounce, "clap": _clap}
 
 
 def _pack(samples, channels, volume=0.2):
