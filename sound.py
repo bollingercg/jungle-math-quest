@@ -180,10 +180,44 @@ def _cat(rate):
             + _seg(rate, 0.3, 700, 520, "saw", vib=(9, 0.03)))
 
 
+# ------------------------------------------------------ lunar base chatter
+# There are no animals on the moon, so the background sounds are radio beeps
+# and the hum of a rover.
+def _beep(rate):
+    return (_seg(rate, 0.09, 880, wave="square") + _gap(rate, 0.06)
+            + _seg(rate, 0.09, 880, wave="square") + _gap(rate, 0.06)
+            + _seg(rate, 0.2, 1320, wave="square"))
+
+
+def _static(rate):
+    burst = _seg(rate, 0.16, 1800, 1800, noise=0.9, am=(45, 0.7))
+    return burst + _gap(rate, 0.07) + burst + _gap(rate, 0.12) + _seg(rate, 0.1, 1800, 1800, noise=0.9, am=(45, 0.7))
+
+
+def _ping(rate):
+    ping = _seg(rate, 0.5, 1200, 1170)
+    return ping + [v * 0.35 for v in _gap(rate, 0.25) + ping]
+
+
+def _radio(rate):
+    return (_seg(rate, 0.14, 500, 800, "square", noise=0.1) + _gap(rate, 0.05)
+            + _seg(rate, 0.14, 800, 500, "square", noise=0.1) + _gap(rate, 0.05)
+            + _seg(rate, 0.2, 650, 650, "square", noise=0.1))
+
+
+def _rover(rate):
+    return _seg(rate, 0.8, 90, 120, "saw", am=(14, 0.5), noise=0.2)
+
+
+def _comms(rate):
+    return sum((_seg(rate, 0.07, f, f, wave="square") + _gap(rate, 0.03) for f in (1000, 1250, 1500, 2000)), [])
+
+
 ANIMALS = {"frog": _frog, "monkey": _monkey, "parrot": _parrot,
            "songbird": _songbird, "toucan": _toucan, "elephant": _elephant,
            "owl": _owl, "crow": _crow, "cricket": _cricket, "wolf": _wolf,
-           "ghost": _ghost, "cat": _cat}
+           "ghost": _ghost, "cat": _cat,
+           "beep": _beep, "static": _static, "ping": _ping, "radio": _radio, "rover": _rover, "comms": _comms}
 
 
 def _pack(samples, channels, volume=0.2):

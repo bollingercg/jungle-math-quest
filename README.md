@@ -22,7 +22,7 @@ ancient relics. Find them all to open the Lost Temple for the final challenge!
 - **Q** (title screen) – quit
 - **F11** – fullscreen
 - **M** – show / hide the treasure map (once you've found it)
-- **S** – turn the background sounds (animals, rain, thunder) on/off
+- **S** – turn the background sounds (animals, radio beeps, rain, thunder) on/off
 - **W** – change the weather
 - **T** – skip ahead to the next time of day
 
@@ -33,7 +33,9 @@ with orange sunsets, dark blue nights (dig sites, chests, jack-o'-lanterns
 and your lantern glow brighter, and fireflies come out) and pink dawns.
 Every minute or two the weather drifts to something new: clear, cloudy,
 overcast, fog, rain, or a thunderstorm with lightning and thunder. Autumn
-Hollow sometimes gets an early snow; the jungle never does. It's just for
+Hollow sometimes gets an early snow; the jungle never does. The Lunar Base
+has no clouds or rain at all: it gets dust storms and meteor showers instead.
+It's just for
 looks: weather and nighttime never slow you down or change the game. The
 corner of the screen shows the time of day and weather, and **W** / **T**
 let you flip through them yourself.
@@ -87,6 +89,17 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
   cauldron...) that unlock the Old Hollow Manor, where a friendly ghost
   floats about. Owls, crows, crickets and a far-off wolf call from the woods.
   The hidden hollows hold trick-or-treat pails full of candy.
+- **Lunar Base** – a moon landscape of boulders, small craters and boot
+  prints, split by a deep moon canyon (a *rille*) that you cross on steel
+  gantry bridges. Visit the old gold-foil lander on its landing pad, a solar
+  farm, a rover depot and a wide crater floor. Professor Beep, a little rover
+  robot, guides you to 14 space relics (a moon rock, an astronaut's helmet, a
+  mission flag, a tiny satellite, a mini rocket...) that open the airlock of
+  Moon Base Alpha. Radio antennas glow red after dark and Earth hangs in the
+  title screen sky. Radio beeps, static and rover hum replace the animal calls.
+  The secret groves are **hidden craters**: pools of black crater shadow (with a
+  sunlit rim and a few glints of starlight) that part as you walk in, and the
+  treasure chests are supply crates.
 
 ## A new map every game
 
@@ -104,12 +117,13 @@ Two see-through layers of leaves hang between you and the ground; they slide
 past faster than the ground as you walk (the nearer layer fastest), so the
 forest feels deep.
 
-Each world also has its special areas: the jungle has a reedy **marsh**
+Each world also has its special areas: the Lunar Base has a **landing site**,
+a **solar farm**, a **rover depot** and a **crater floor**; the jungle has a reedy **marsh**
 with deep pools and a **ruined temple** full of broken pillars and stone idols;
 Autumn Hollow has a **corn maze**, a **graveyard** behind an iron fence (with
 its own friendly ghost), a **pumpkin patch** with a prize-winning giant
 pumpkin, and a hay-bale **farm**.
-Big clumps of leafy canopy hide 8 secret groves: trails, dig sites and treasure
+Big clumps of leafy canopy (or crater shadow, on the moon) hide 8 secret groves: trails, dig sites and treasure
 chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
 leaves part so you can see. Watch for a golden glint through the leaves of a
 grove you haven't found yet. The leaf counter in the top bar tracks how many
@@ -168,13 +182,14 @@ answers right on the first try.
 - `game.py` – game loop, map, challenge, and celebration screens
 - `profiles.py` – explorer profiles, their stats, the grown-up PIN and `settings.json`
 - `sky.py` – weather and the day / night cycle
-- `worlds.py` – the worlds (jungle and Autumn Hollow): original hand-drawn maps, relics and flavor text
+- `worlds.py` – the worlds (jungle, Autumn Hollow and the Lunar Base): original hand-drawn maps, relics and flavor text
 - `mapgen.py` – draws a fresh random map for each new game
 - `questions.py` – question generators (easy to tweak number ranges here), and
   the loader and answer checker for `factors-multiples-problems.md`
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost
+- `lunar.py` – Lunar Base tiles, relics, robot guide and crater shadows
 - `sound.py` – synthesized chiptune sound effects and jungle animal calls
   (monkey, frog, parrot, toucan, songbird, elephant) and autumn critters
   (owl, crow, cricket, wolf, ghost, cat) that play every few seconds while you

@@ -878,7 +878,7 @@ def _crown(surf, x, y, r, colors, fruit, rnd):
             pygame.draw.rect(surf, col, (round(x + math.cos(a) * dist), round(y + math.sin(a) * dist), 2, 2))
 
 
-def leaf_cover(w, h, crowns, fruit, n_clusters, seed, radius=(3, 5)):
+def leaf_cover(w, h, crowns, fruit, n_clusters, seed, radius=(3, 5), twig_color=None):
     """A seamlessly tiling layer of leafy branches, each a short twig of round
     crowns styled like the world's trees, with plenty of gaps between them, for
     the semi-transparent foliage that drifts over the map."""
@@ -900,7 +900,7 @@ def leaf_cover(w, h, crowns, fruit, n_clusters, seed, radius=(3, 5)):
         for dx in (-w, 0, w):                # draw every branch 9 times so it wraps at the edges
             for dy in (-h, 0, h):
                 ex, ey = cx + dx + math.cos(twig) * reach, cy + dy + math.sin(twig) * reach
-                pygame.draw.line(s, C["trunk"], (cx + dx, cy + dy), (ex, ey))
+                pygame.draw.line(s, twig_color or C["trunk"], (cx + dx, cy + dy), (ex, ey))
                 for px, py, r, ps in puffs:
                     _crown(s, round(px + dx), round(py + dy), r, colors, fruit, random.Random(ps))
     return s

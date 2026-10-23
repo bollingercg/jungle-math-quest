@@ -30,7 +30,7 @@ def _pad(core, doors, floor):
                             "W": ((i + 1, 0), (0, 1)), "E": ((i + 1, w + 1), (0, -1))}[side]
         p[r][c] = "e"
         r, c = r + dr, c + dc
-        while 0 < r <= h and 0 < c <= w and p[r][c] in " #ZFI~ruO":
+        while 0 < r <= h and 0 < c <= w and p[r][c] in " #ZFI~ruOAVNL":
             p[r][c] = floor
             r, c = r + dr, c + dc
     return p
@@ -203,13 +203,79 @@ def hay_farm(rnd):
     return dict(patch=_pad(core, doors[:2], "."))
 
 
+# ------------------------------------------------------------- lunar landmarks
+def moon_base(rnd):
+    """Moon Base Alpha, with an antenna-lined landing-pad path up to its airlock."""
+    w, h = rnd.choice((13, 15, 17)), rnd.randint(4, 5)
+    gc = w // 2 + 1
+    p = [[" "] * (w + 2) for _ in range(h + 3)]
+    for r in range(h):
+        for c in range(w):
+            p[r][c + 1] = "#"
+    p[h - 1][gc] = "G"
+    p[h - 1][0] = p[h - 1][w + 1] = "N"
+    for r in (h, h + 1):
+        p[r][gc - 1], p[r][gc], p[r][gc + 1] = "N", "f", "N"
+    p[h + 2][gc] = "e"
+    return dict(patch=p, goal=(h, gc))
+
+
+def landing_site(rnd):
+    """A plated landing pad with the old lander in the middle and rovers parked about."""
+    w, h = rnd.randint(9, 11), rnd.randint(7, 8)
+    core = [["f"] * w for _ in range(h)]
+    core[h // 2][w // 2] = "L"
+    for r, c in rnd.sample([(1, 1), (1, w - 2), (h - 2, 1), (h - 2, w - 2)], 2):
+        core[r][c] = "V"
+    doors = [("S", rnd.randint(2, w - 3)), (rnd.choice("WE"), rnd.randint(2, h - 3))]
+    return dict(patch=_pad(core, doors, "f"))
+
+
+def solar_farm(rnd):
+    """Rows of solar arrays with aisles between them."""
+    w, h = rnd.choice((9, 11)), rnd.choice((7, 9))
+    core = [["." for _ in range(w)] for _ in range(h)]
+    for r in range(1, h - 1, 2):
+        for c in range(1, w - 1, 2):
+            if rnd.random() < 0.85:
+                core[r][c] = "A"
+    doors = [(rnd.choice("NS"), 2 * rnd.randrange(1, (w - 1) // 2)),
+             (rnd.choice("WE"), 2 * rnd.randrange(1, (h - 1) // 2))]
+    return dict(patch=_pad(core, doors[:rnd.randint(1, 2)], "."))
+
+
+def rover_depot(rnd):
+    """A plated lot with a row of parked rovers and a couple of antennas."""
+    w, h = rnd.randint(10, 13), rnd.randint(6, 8)
+    core = [["f"] * w for _ in range(h)]
+    for c in range(1, w - 1, 2):
+        core[1][c] = "V"
+    core[h - 2][1] = core[h - 2][w - 2] = "N"
+    doors = [("S", rnd.randint(2, w - 3)), (rnd.choice("WE"), rnd.randint(3, h - 1))]
+    return dict(patch=_pad(core, doors, "f"))
+
+
+def crater(rnd):
+    """A wide crater floor pocked with little craters."""
+    w, h = rnd.randint(11, 15), rnd.randint(7, 9)
+    shape = _ellipse(h, w, rnd, 0.1)
+    core = [[("," if rnd.random() < 0.25 else ".") if shape[r][c] else " " for c in range(w)] for r in range(h)]
+    doors = [("N", w // 2), ("S", w // 2), ("W", h // 2), ("E", h // 2)]
+    rnd.shuffle(doors)
+    return dict(patch=_pad(core, doors[:rnd.randint(2, 3)], "."))
+
+
 THEMES = {
     # river: "v" runs top to bottom, "h" left to right; (min, max) width
+    # decor: (solid props, what they stand beside, share of those spots to fill)
     "jungle": dict(river="v", river_w=(3, 4), goal=temple, landmarks=(shrine, marsh),
-                   clearings=(15, 19), flowers=0.18),
+                   clearings=(15, 19), flowers=0.18, decor=("r", "~", 0.25)),
     "autumn": dict(river="h", river_w=(2, 3), goal=manor,
                    landmarks=(corn_maze, graveyard, pumpkin_patch, hay_farm),
-                   clearings=(12, 16), flowers=0.15),
+                   clearings=(12, 16), flowers=0.15, decor=("PPJ", ":", 0.12)),
+    "lunar": dict(river="v", river_w=(2, 3), goal=moon_base,
+                  landmarks=(landing_site, solar_farm, rover_depot, crater),
+                  clearings=(14, 18), flowers=0.2, decor=("NV", ":", 0.06)),
 }
 
 
@@ -442,10 +508,7 @@ def _attempt(rnd, theme, solid, n_relics, n_challenges, n_chests, n_groves):
     plan.nodes = [start] + plan.nodes + [p for p in centers if p != start]
     if not plan.connect():
         return None
-    if theme["river"] == "v":
-        plan.decorate(start, "r", "~", 0.25)
-    else:
-        plan.decorate(start, "PPJ", ":", 0.12)
+    plan.decorate(start, *theme["decor"])
     plan.decorate(start, "T", ".,", 0.03)  # a few lone trees break up the clearings
 
     seen = plan.reach(start)

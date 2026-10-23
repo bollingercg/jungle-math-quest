@@ -1,10 +1,11 @@
 """Jungle Relic Quest - a pixel-art math adventure for 4th graders.
 
-Explore the jungle (or spooky Autumn Hollow) as an archaeologist, dig at the
-X marks, and answer math questions (division, perimeter, area, radius &
-diameter, measurement units, times-as-many & equations, factors & multiples)
-to unearth the lost relics.
-Find them all to open the Lost Temple (or the Old Hollow Manor)!
+Explore the jungle, spooky Autumn Hollow or the Lunar Base
+as an archaeologist, dig at the X marks, and answer math questions (division,
+perimeter, area, radius & diameter, measurement units, times-as-many &
+equations, factors & multiples) to unearth the lost relics.
+Find them all to open the Lost Temple (or the Old Hollow Manor, Moon Base
+Alpha)!
 """
 import math
 import random
@@ -16,6 +17,7 @@ import pygame
 import art
 import autumn
 import diagrams
+import lunar
 import profiles
 import sky
 import sound
@@ -56,6 +58,11 @@ PRAISE = ["Great digging!", "You got it!", "Awesome, explorer!", "Brilliant!",
 AVATAR_ROWS = {"toucan": art.TOUCAN, "owl": autumn.OWL, "ghost": autumn.GHOST,
                **{k: rows for k, rows in {**art.RELIC_ROWS, **autumn.RELIC_ROWS}.items()
                   if k in profiles.AVATARS}}
+# the specks that drift about each world (and how many), and what bursts out of a secret grove
+CRITTERS = {"butterflies": ([PAL["M"], PAL["Y"], PAL["C"], PAL["O"]], 7),
+            "leaves": (autumn.FALLEN, 16),
+            "dust": (lunar.DUST, 12)}
+GROVE_BURST = {"jungle": [PAL[c] for c in "GgYC"], "autumn": autumn.FALLEN, "lunar": lunar.DUST}
 RANK_NAMES = {1: "Explorer", 2: "Expert"}
 CARD_W, CARD_H, CARD_GAP = 280, 120, 20
 GRID_X, GRID_Y = (W - 4 * CARD_W - 3 * CARD_GAP) // 2, 150
@@ -259,7 +266,7 @@ class Game:
                 player_shadow=art.blob_shadow(12, 4, color=w.shadow),
                 leaf_layers=[(pygame.transform.scale_by(
                     art.leaf_cover(LW * 2 // px, VIEW_H * 2 // px, A.CROWNS, A.FRUIT, n, seed=k * 11 + 3,
-                                   radius=size), px),
+                                   radius=size, twig_color=getattr(A, "TWIG", None)), px),
                     parallax, alpha) for k, (parallax, alpha, n, size, px) in enumerate(LEAF_LAYERS)],
                 leaf_frame=art.leaf_frame(LW, VIEW_H, A.CROWNS, A.FRUIT, LEAF_FRAME_SOLID, LEAF_FRAME_FADE,
                                           seed=7, fade_alpha=LEAF_FRAME_ALPHA),
@@ -305,16 +312,11 @@ class Game:
         self.bubble_time = 9.0
         self.challenge = None
         self.relic_shown = None
-        if w.critters == "leaves":
-            colors = autumn.FALLEN
-            n = 16
-        else:
-            colors = [PAL["M"], PAL["Y"], PAL["C"], PAL["O"]]
-            n = 7
+        colors, n = CRITTERS[w.critters]
         self.critters = [[random.uniform(0, LW), random.uniform(MAP_Y, LH), random.uniform(0, 6),
                           random.choice(colors)] for _ in range(n)]
         self.bats = []                 # [x, y, speed, phase] flying across the autumn sky
-        self.sky = sky.Sky((0, MAP_Y, LW, VIEW_H), w.weather)
+        self.sky = sky.Sky((0, MAP_Y, LW, VIEW_H), w.weather, w.fireflies)
         self.next_bats = 4.0
         self.build_map()
 
@@ -1084,7 +1086,7 @@ class Game:
 
     def update_critters(self, dt):
         """Butterflies flutter about the jungle; autumn leaves drift down on the
-        breeze while bats now and then flap across the sky."""
+        breeze while bats now and then flap across the sky; moon dust floats."""
         if self.w.critters == "leaves":
             for leaf in self.critters:
                 leaf[2] += dt
@@ -1140,8 +1142,7 @@ class Game:
             self.groves_found.add(grove)
             n = len(self.groves_found)
             sound.play("correct")
-            leaf_colors = [PAL[c] for c in "GgYC"] if w.critters == "butterflies" else autumn.FALLEN
-            self.burst_at_player(30, leaf_colors)
+            self.burst_at_player(30, GROVE_BURST[w.key])
             if n == len(w.groves):
                 self.say(f"Amazing! You found all {n} {w.secret}s! Nothing can hide from you!", 5)
             else:
@@ -1253,7 +1254,7 @@ class Game:
                     art.sparkle(low, gx + ox + iw // 2, gy + oy + ih // 2, phase * 5, PAL["Y"])
         self.draw_critters(low)
         clouds = self.sky.levels["clouds"]
-        for k, cloud in enumerate(self.clouds * 3):  # cloud shadows drift across the map
+        for k, cloud in enumerate(self.clouds * 3 if w.cloud_shadows else ()):  # cloud shadows drift across the map
             extra = k >= len(self.clouds)            # cloudy weather brings two more sets
             if extra and clouds < 0.01:
                 break
@@ -1374,6 +1375,12 @@ class Game:
                     low.set_at((x + 3 * dx, y - flap), INK)
                     low.set_at((x + 4 * dx, y), INK)
                 low.set_at((x, y), (255, 80, 60))  # little red eyes
+            return
+        if self.w.critters == "dust":
+            for dx, dy, ph, col in self.critters:
+                low.set_at((int(dx), int(dy)), col)
+                if int(ph * 2) % 3 == 0:  # a grain catches the sunlight
+                    low.set_at((int(dx) + 1, int(dy)), col)
             return
         for bx, by, ph, col in self.critters:
             wing = int(ph * 8) % 2
