@@ -10,13 +10,16 @@ ancient relics. Find them all to open the Lost Temple for the final challenge!
 
 (First run creates a virtualenv and installs `pygame-ce`.)
 
-- **Left / Right** (title screen) – pick a world
+- **Arrow keys + Enter** (or click) – pick your explorer card; **N** – new explorer
+- **Left / Right** (title screen) – pick a world; **Enter** – start at the rank you picked last time
 - **Arrow keys** – walk
 - **Number keys + Enter** (or click the keypad) – answer
 - **Comma / Space** – between numbers in a list answer; **X** – the × in a factor pair
 - **Y / N**, **P / C / N** (or click) – yes / no and prime / composite / neither questions
 - **H** – ask Professor Tuki for a hint
-- **Esc** – leave a dig site / back to menu / quit (from the title screen)
+- **Esc** – leave a dig site / back to menu / switch explorer (from the title screen) /
+  quit (from "Who's playing?")
+- **Q** (title screen) – quit
 - **F11** – fullscreen
 - **M** – show / hide the treasure map (once you've found it)
 - **S** – turn the background sounds (animals, rain, thunder) on/off
@@ -35,14 +38,38 @@ looks: weather and nighttime never slow you down or change the game. The
 corner of the screen shows the time of day and weather, and **W** / **T**
 let you flip through them yourself.
 
+## Explorers
+
+The game opens on **Who's playing?**: a card for each explorer, 12 to a page
+(**<** / **>** for more), so a family or a whole class can share one computer.
+Click **+ NEW EXPLORER** to make one: type a name (up to 12 letters), then
+pick a picture and a color. Each explorer has their own saved game for each
+world, remembers the world and rank they played last, and keeps lifetime stats
+that winning doesn't wipe out: relics found, wins, questions answered and how
+many were right on the first try, overall and for each topic.
+
+### Grown-ups
+
+**GROWN-UPS** (or **G**) asks for a 4-digit PIN; the first time, you make
+one up. Then pick an explorer to see their stats, **rename** them (or change
+their picture and color), **lock their rank** to Explorer only or Expert only,
+or **delete** them (press DELETE twice). Forgot the PIN? Delete `settings.json`
+in the game folder: that resets the PIN (and the sound and fullscreen
+settings) and leaves every explorer alone.
+
 ## Saving
 
 Your progress saves automatically every time you dig up a relic, open a
 treasure chest or find a secret grove, and again when you go back to the menu
 or close the window. Next time, pick the same world and press **C** (or click
 **CONTINUE**) to pick up where you left off: relics, stars, the treasure map
-and where you were standing. Each world keeps its own save. Saves live in
-`save.json` next to the game. Winning a world clears its save so the next game
+and where you were standing. Each world keeps its own save, for each explorer.
+Explorers live in the `profiles/` folder next to the game, one file each
+(`profiles/p-0001.json`...), so one can be copied to another computer or backed
+up. Sound on / off, fullscreen and the grown-up PIN live in `settings.json`.
+A `save.json` from before explorers existed becomes the explorer
+**Player 1** the first time the game runs (the old file is kept as
+`save.json.migrated`). Winning a world clears its save so the next game
 starts fresh, and starting a new game over an old save only replaces it once
 the new game has made some progress.
 
@@ -139,6 +166,7 @@ answers right on the first try.
 ## Files
 
 - `game.py` – game loop, map, challenge, and celebration screens
+- `profiles.py` – explorer profiles, their stats, the grown-up PIN and `settings.json`
 - `sky.py` – weather and the day / night cycle
 - `worlds.py` – the worlds (jungle and Autumn Hollow): original hand-drawn maps, relics and flavor text
 - `mapgen.py` – draws a fresh random map for each new game
@@ -151,3 +179,8 @@ answers right on the first try.
   (monkey, frog, parrot, toucan, songbird, elephant) and autumn critters
   (owl, crow, cricket, wolf, ghost, cat) that play every few seconds while you
   explore
+
+## Tests
+
+    .venv/bin/python -m pip install pytest
+    .venv/bin/python -m pytest

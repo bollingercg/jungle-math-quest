@@ -2,3 +2,8 @@
 __pycache__/
 *.pyc
 save.json
+profiles/
+settings.json
+save.json.migrated
+*.tmp
+.pytest_cache/
