@@ -19,7 +19,7 @@ import art
 import sound
 from worlds import WORLDS
 
-NEW_WORLDS = ["lunar"]
+NEW_WORLDS = ["lunar", "camp"]
 SEEDS = range(8)
 ROOT = Path(__file__).resolve().parent.parent
 

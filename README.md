@@ -100,6 +100,19 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
   The secret groves are **hidden craters**: pools of black crater shadow (with a
   sunlit rim and a few glints of starlight) that part as you walk in, and the
   treasure chests are supply crates.
+- **Training Camp** – a summer camp for every sport and none of them: mowed
+  fields, a springy red running track, a pond with a wooden dock, and a
+  bright grandstand to reach. Weave through a **cone course** on a blue
+  training mat, hop a sandy **tire run** (with a water cooler at the start),
+  and visit a **bleacher yard** with flagpoles at its corners. Coach Tuck, a
+  tortoise in a ball cap, guides you to 14 pieces of gear (a golden whistle, a
+  stopwatch, a gold medal, a rainbow practice ball, an agility ladder, a lucky
+  number jersey...) that open the gate of the Grand Stadium. The secret groves
+  are **secret spots** under big striped tents, the treasure chests are gear
+  bags, and confetti bursts out when you find one. Whistles, cheers, a bouncing
+  ball and the occasional frog or songbird make the sound. Summer weather
+  includes the odd thunderstorm. It uses no team, school or league names,
+  colors or mascots, and nothing that belongs to a single sport.
 
 ## A new map every game
 
@@ -117,13 +130,15 @@ Two see-through layers of leaves hang between you and the ground; they slide
 past faster than the ground as you walk (the nearer layer fastest), so the
 forest feels deep.
 
-Each world also has its special areas: the Lunar Base has a **landing site**,
+Each world also has its special areas: the Training Camp has a **cone course**,
+a **tire run** and a **bleacher yard**; the Lunar Base has a **landing site**,
 a **solar farm**, a **rover depot** and a **crater floor**; the jungle has a reedy **marsh**
 with deep pools and a **ruined temple** full of broken pillars and stone idols;
 Autumn Hollow has a **corn maze**, a **graveyard** behind an iron fence (with
 its own friendly ghost), a **pumpkin patch** with a prize-winning giant
 pumpkin, and a hay-bale **farm**.
-Big clumps of leafy canopy (or crater shadow, on the moon) hide 8 secret groves: trails, dig sites and treasure
+Big clumps of leafy canopy (or crater shadow on the moon, or striped tents at
+camp) hide 8 secret groves: trails, dig sites and treasure
 chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
 leaves part so you can see. Watch for a golden glint through the leaves of a
 grove you haven't found yet. The leaf counter in the top bar tracks how many
@@ -182,7 +197,7 @@ answers right on the first try.
 - `game.py` – game loop, map, challenge, and celebration screens
 - `profiles.py` – explorer profiles, their stats, the grown-up PIN and `settings.json`
 - `sky.py` – weather and the day / night cycle
-- `worlds.py` – the worlds (jungle, Autumn Hollow and the Lunar Base): original hand-drawn maps, relics and flavor text
+- `worlds.py` – the worlds (jungle, Autumn Hollow, the Lunar Base and the Training Camp): original hand-drawn maps, relics and flavor text
 - `mapgen.py` – draws a fresh random map for each new game
 - `questions.py` – question generators (easy to tweak number ranges here), and
   the loader and answer checker for `factors-multiples-problems.md`
@@ -190,6 +205,7 @@ answers right on the first try.
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost
 - `lunar.py` – Lunar Base tiles, relics, robot guide and crater shadows
+- `camp.py` – Training Camp tiles, relics, tortoise coach and striped tents
 - `sound.py` – synthesized chiptune sound effects and jungle animal calls
   (monkey, frog, parrot, toucan, songbird, elephant) and autumn critters
   (owl, crow, cricket, wolf, ghost, cat) that play every few seconds while you

@@ -1,4 +1,4 @@
-"""The overworlds you can explore: the steamy jungle, Autumn Hollow and the Lunar Base.
+"""The overworlds you can explore: the steamy jungle, Autumn Hollow, the Lunar Base and the Training Camp.
 Each new game gets a freshly generated map (mapgen.py) in the same legend as
 the original hand-drawn maps below.
 
@@ -12,10 +12,13 @@ Map legend (shared by both worlds):
     ; graveyard ground   R tombstone   I iron fence   K dead tree   v pumpkin-patch soil   W giant pumpkin
   The Lunar Base reuses T (boulders), ~ (a rille, or moon canyon) and # (base hull), and adds:
     f landing-pad plating   A solar array   V rover   N antenna dish   L lander
+  The Training Camp reuses T (trees), ~ (a pond) and # (stadium wall), and adds:
+    f training mat   v sand   B bleachers   C cone   P flagpole   Q tire stack   W water cooler
 Each canopy map uses one letter per secret grove; '.' means open sky.
 """
 import art
 import autumn
+import camp
 import lunar
 import mapgen
 from art import TILE
@@ -366,4 +369,41 @@ LUNAR = World(
     animal_label="Radio chatter and rover sounds",
 )
 
-WORLDS = [JUNGLE, AUTUMN, LUNAR]
+# The Training Camp's "classic" layout is drawn from a fixed seed too.
+CAMP_SOLID = set("T~#GBCPQW")
+CAMP_MAP = mapgen.generate("camp", 0, CAMP_SOLID, len(camp.RELICS), len(camp.CHALLENGE_RELICS))
+
+CAMP = World(
+    key="camp",
+    name="Training Camp",
+    title="TRAINING CAMP QUEST",
+    title_colors=((220, 70, 30), (255, 226, 60)),
+    tagline="Cones, whistles and a grand stadium to reach!",
+    **CAMP_MAP,
+    solid=CAMP_SOLID,
+    relics=camp.RELICS,
+    challenge_relics=camp.CHALLENGE_RELICS,
+    relic_rows=camp.RELIC_ROWS,
+    art=camp,
+    walls="#G",
+    shadow=camp.SHADOW,
+    sun=camp.SUN,
+    vignette=110,
+    glows={},
+    guide="Coach Tuck",
+    guide_rows=camp.TORTOISE,
+    goal="Grand Stadium",
+    goal_hint="Walk up the cone-lined path to the stadium gate!",
+    secret="secret spot",
+    secret_cover="the big striped tents",
+    secret_found="Ooh, a secret spot under the stripes!",
+    chest_found="A hidden gear bag!",
+    grove_icon=camp.TENT,
+    grove_color=(255, 120, 90),
+    critters="butterflies",
+    weather=("clear", "clear", "clear", "cloudy", "cloudy", "overcast", "rain", "storm"),
+    animals=("whistle", "cheer", "bounce", "songbird", "clap", "frog"),
+    animal_label="Camp sounds",
+)
+
+WORLDS = [JUNGLE, AUTUMN, LUNAR, CAMP]
