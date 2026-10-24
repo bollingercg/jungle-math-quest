@@ -67,15 +67,22 @@ def test_topics_are_fixed_for_the_life_of_a_game(g):
     assert g.relic_topics == topics
 
 
-def test_an_old_save_without_topics_keeps_the_worlds_own(g):
+def test_a_save_without_matching_topics_is_not_usable(g):
     start(g, ["area"])
     g.found[0], g.stars = True, 1
     g.save_game()
-    del g.saves[g.w.key]["relic_topics"]
-    g.set_world(1)
-    g.set_world(0)
-    assert g.load_game()
-    assert g.relic_topics == [r[2] for r in g.w.relics]
+    saved = g.saves[g.w.key]
+    for broken in (lambda: saved.pop("relic_topics"), lambda: saved.update(relic_topics=saved["relic_topics"][:-1]),
+                   lambda: saved.update(relic_topics="area")):
+        broken()
+        g.set_world(1)
+        g.set_world(0)
+        assert g.load_game() is False
+        assert g.relic_topics == [r[2] for r in g.w.relics]            # back to a clean state
+        g.relic_topics = ["area"] * len(g.w.relics)
+        g.found[0], g.stars = True, 1
+        g.save_game()
+        saved = g.saves[g.w.key]
 
 
 def test_a_saved_topic_that_no_longer_exists_falls_back_site_by_site(g):
@@ -218,3 +225,40 @@ def test_stats_screen_lists_every_topic_played(g, monkeypatch):
     assert len(g.stat_topics(g.profile["stats"])) == 14
     g.chosen, g.scene = g.profile, "explorer"
     g.draw_explorer()
+
+
+def many_custom_topics(monkeypatch, n):
+    import banks
+    for i in range(n):
+        t = banks.TopicBank(f"m{i:02d}", f"More {i}", "tip", banks.COLORS["green"], "add", False)
+        t.entries.append(object())
+        monkeypatch.setitem(questions.LIBRARY.topics, t.topic, t)
+        monkeypatch.setitem(questions.TOPIC_INFO, t.topic, (t.name, "tip"))
+        monkeypatch.setitem(art.TOPIC_COLOR, t.topic, banks.COLORS["green"])
+
+
+def test_topics_past_the_first_page_can_be_reached_and_toggled(g, monkeypatch):
+    many_custom_topics(monkeypatch, 12)
+    n = len(questions.topic_choices())
+    assert n > 16
+    open_topics(g)
+    g.topics_cursor = n - 1
+    g.draw_topics()
+    assert ("topic", "m11") in [a for _, a in g.buttons]              # the last topic is on screen
+    assert ("topic", "division") not in [a for _, a in g.buttons]     # and the first page is not
+    press(g, __import__("pygame").K_SPACE)
+    assert "m11" in g.profile["topics"]
+    press(g, __import__("pygame").K_SPACE)
+    assert "m11" not in g.profile["topics"]
+
+
+def test_every_topic_is_on_some_page_exactly_once(g, monkeypatch):
+    many_custom_topics(monkeypatch, 30)
+    open_topics(g)
+    seen = []
+    for page_start in range(0, len(questions.topic_choices()), 16):
+        g.topics_cursor = page_start
+        g.buttons = []
+        g.draw_topics()
+        seen += [a[1] for _, a in g.buttons if isinstance(a, tuple)]
+    assert seen == questions.topic_choices()

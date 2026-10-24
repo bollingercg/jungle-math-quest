@@ -447,10 +447,11 @@ class Game:
                 raise ValueError("save doesn't match this world")
             self.found, self.challenge_found = found, challenge_found
             # a topic the game no longer knows (its bank was removed) falls back to the world's own for that site
-            saved = d.get("relic_topics")
-            if isinstance(saved, list) and len(saved) == len(w.relics):
-                self.relic_topics = [t if t in TOPIC_INFO and t != CHALLENGE_TOPIC else w.relics[i][2]
-                                     for i, t in enumerate(saved)]
+            saved = d["relic_topics"]
+            if not (isinstance(saved, list) and len(saved) == len(w.relics) and all(isinstance(t, str) for t in saved)):
+                raise ValueError("save doesn't have a topic for each relic")
+            self.relic_topics = [t if t in TOPIC_INFO and t != CHALLENGE_TOPIC else w.relics[i][2]
+                                 for i, t in enumerate(saved)]
             self.groves_found = set(d["groves"]) & set(w.groves)
             self.has_map = bool(d["has_map"])
             self.stars, self.answered, self.right_first = d["stars"], d["answered"], d["right_first"]
@@ -967,10 +968,15 @@ class Game:
                       26, GOLD, (W // 2, 682), "center", shadow=INK)
 
     # ---------------------------------------------------------- topics
-    TOPIC_ROWS = 8          # per column; two columns, so up to 16 topics fit
+    TOPIC_ROWS = 8          # per column; two columns, so 16 topics to a page
+    PER_PAGE = 2 * TOPIC_ROWS
 
     def topic_rows(self):
-        return topic_choices()[:2 * self.TOPIC_ROWS]
+        return topic_choices()
+
+    @property
+    def topic_pages(self):
+        return -(-len(self.topic_rows()) // self.PER_PAGE)
 
     def toggle_topic_row(self, topic):
         p = self.chosen
@@ -1001,9 +1007,17 @@ class Game:
                 action = ("topic", rows[self.topics_cursor])
             elif e.key == pygame.K_a:
                 action = "all"
+            elif e.key == pygame.K_PAGEUP:
+                action = "page_prev"
+            elif e.key == pygame.K_PAGEDOWN:
+                action = "page_next"
         if action == "back":
             sound.play("click")
             self.scene = "explorer"
+        elif action in ("page_prev", "page_next"):
+            page = (self.topics_cursor // self.PER_PAGE + (1 if action == "page_next" else -1)) % self.topic_pages
+            self.topics_cursor = page * self.PER_PAGE
+            sound.play("click")
         elif action == "all":
             self.chosen["topics"], self.topics_msg = None, ""    # None = every built-in topic, no custom ones
             self.store.save(self.chosen)
@@ -1017,8 +1031,11 @@ class Game:
         self.draw_backdrop("TOPICS")
         chunky_box(s, (60, 96, 1160, 484), (40, 30, 80))
         on = enabled_topics(p["topics"])
+        page = self.topics_cursor // self.PER_PAGE
         for i, topic in enumerate(self.topic_rows()):
-            col, row = divmod(i, self.TOPIC_ROWS)
+            if i // self.PER_PAGE != page:
+                continue
+            col, row = divmod(i % self.PER_PAGE, self.TOPIC_ROWS)
             r = pygame.Rect(84 + col * 570, 108 + row * 56, 550, 48)
             chunky_box(s, r, (70, 55, 120) if topic in on else (25, 20, 45),
                        border=GOLD if i == self.topics_cursor else INK, b=3)
@@ -1031,10 +1048,12 @@ class Game:
             self.buttons.append((r, ("topic", topic)))
         self.button((100, 590, 260, 64), "BUILT-INS  (A)", (150, 235, 160), "all", 28)
         self.button((1030, 590, 150, 64), "DONE", (200, 190, 220), "back", 30)
+        if self.topic_pages > 1:
+            self.button((380, 590, 130, 64), "< PAGE", (255, 238, 150), "page_prev", 26)
+            self.button((525, 590, 130, 64), "PAGE >", (255, 238, 150), "page_next", 26)
+            draw_text(s, f"Page {page + 1} of {self.topic_pages}", 24, WHITE, (790, 622), "center", shadow=INK)
         note = self.topics_msg or f"{p['name']}'s NEW games use the topics that are ON. Games already started keep theirs."
         draw_text(s, note, 24, GOLD if self.topics_msg else (200, 220, 255), (W // 2, 676), "center", shadow=INK)
-        if len(topic_choices()) > len(self.topic_rows()):
-            draw_text(s, "More topics than fit: only the first 16 are listed.", 22, GOLD, (W // 2, 700), "center", shadow=INK)
 
     # ----------------------------------------------------------- title
     @property

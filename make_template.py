@@ -150,6 +150,8 @@ def parse_args(argv):
             p.error("a new topic needs --topic-id, --name and --color")
         if not re.fullmatch(r"[a-z][a-z0-9_]*", opts.topic_id) or opts.topic_id in questions.BUILTIN_TOPICS:
             p.error("--topic-id must be lowercase letters, digits and _, and not a built-in topic")
+        if opts.topic_id in questions.LIBRARY.topics:
+            p.error(f"the topic '{opts.topic_id}' already has a bank in problem-banks/; pick another --topic-id")
         if opts.color not in banks.COLORS:
             p.error(f"--color must be one of {', '.join(banks.COLORS)}")
     if not 1 <= opts.count <= 20:
@@ -160,6 +162,21 @@ def parse_args(argv):
     if os.path.exists(opts.path) and not opts.force:
         p.error(f"{opts.path} already exists (use --force to replace it)")
     return opts
+
+
+def explain_failure(e):
+    """A plain-English reason for the failures a user can fix; anything else is a bug and is raised."""
+    if anthropic is not None and isinstance(e, anthropic.APIError):
+        return f"the API said: {e}"
+    if isinstance(e, TypeError) and "authentication method" in str(e):
+        return "no API key was found. Set ANTHROPIC_API_KEY, or run `ant auth login`."
+    raise e
+
+
+def drop_last_entry(entries):
+    """A reply cut off at max_tokens: its last problem may be half-written, so leave it out."""
+    parts = re.split(r"(?m)^(?=### )", entries)
+    return "".join(parts[:-1]).strip()
 
 
 def show_samples(lib, topic):
@@ -183,16 +200,23 @@ def main(argv=None, client=None):
     for attempt in range(MAX_REPAIRS + 1):
         try:
             resp, text = ask(client, opts.model, messages)
-        except Exception as e:       # no key, no network, rate limit: say so plainly instead of a traceback
-            print(f"Could not get a reply from Claude: {e}\nIs ANTHROPIC_API_KEY set (or have you run `ant auth login`)?")
-            return 1
+        except Exception as e:
+            if not entries:              # nothing to save yet: a problem the user can fix, or a bug
+                print(f"Could not get a reply from Claude: {explain_failure(e)}")
+                return 1
+            print(f"The repair request failed ({type(e).__name__}: {e}); saving the draft as it was.")
+            break
         if resp.stop_reason == "refusal":
             print("Claude declined this request, so no draft was written.")
             return 1
-        entries = extract_entries(text)
-        if not entries:
-            print("Claude's reply had no problems in it, so no draft was written.")
+        new = extract_entries(text)
+        if resp.stop_reason == "max_tokens":
+            new = drop_last_entry(new)
+            print("Claude's reply was cut off, so its last problem was left out. Try a smaller --count.")
+        if not new:
+            print("Claude's reply had no complete problems in it, so no draft was written.")
             return 1
+        entries = new
         lib, errors = check(opts, entries)
         if not errors or attempt == MAX_REPAIRS:
             break
