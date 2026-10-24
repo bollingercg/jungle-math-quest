@@ -1794,7 +1794,7 @@ class Game:
                 ch.input = text + (", " if action == "sep" else " × ")
                 sound.play("click")
         elif asking and len(action) == 1 and action.isdigit() and q.kind != "choice" \
-                and len(ch.input) < (5 if q.kind == "number" else 60):
+                and len(ch.input) < (8 if q.kind == "number" else 60):
             ch.input += action
             sound.play("click")
 
@@ -1898,7 +1898,8 @@ class Game:
                    if q.kind == "pairs" else "Use commas (or SPACE) between numbers. Any order!")
             draw_text(s, tip, 24, (110, 60, 20), (box.x + 4, box.bottom + 2))
         else:
-            draw_text(s, shown + cursor, 40, INK, (box.x + 18, box.centery), "midleft", px=2)
+            size = fit_size(shown + "_", box.w - 36, (40, 34, 28), px=2)       # up to 8 digits
+            draw_text(s, shown + cursor, size, INK, (box.x + 18, box.centery), "midleft", px=2)
             draw_text(s, q.unit, 40, INK, (box.right + 14, box.centery), "midleft")
 
         asking = ch.state == "ask"

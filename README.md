@@ -210,21 +210,6 @@ game keeps going. Check your changes without starting the game:
 
 It prints five samples of every template (and exits 1 if anything was skipped).
 
-### Drafting a bank with Claude (optional)
-
-`make_template.py` asks Claude to draft a bank from a plain-English request. It
-needs the Anthropic SDK (`.venv/bin/python -m pip install anthropic`) and an
-`ANTHROPIC_API_KEY` (or `ant auth login`). One request costs a few cents.
-
-    ./run.sh --make-template "rounding to the nearest 10, 100 and 1,000" \
-        --topic-id rounding --name Rounding --color navy --count 6
-
-Use `--topic area` instead to add to a built-in topic. It checks the draft with
-the same loader the game uses, sends anything that fails back to Claude (up to two
-tries), and saves `problem-banks/<name>.draft.md`. Drafts are ignored by the game:
-read every problem, fix what you don't like, then rename the file to remove
-`.draft`. It won't overwrite a draft without `--force`.
-
 ### Choosing topics
 
 The grown-ups area has its own how-to guide (the **HOW-TO** button, or `H`). It opens by
@@ -236,7 +221,7 @@ own list, and new explorers start with the built-in topics. A new game spreads
 its 14 relics evenly across the topics that are on, and the final challenge
 mixes just those. The game remembers each dig site's topic, so changing the list
 affects new games only. With more than 16 topics the screen has pages (the PAGE buttons, or
-Page Up and Page Down). `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` in
+Page Up and Page Down). `rounding.md`, `place-value-millions.md` and `multiply-divide-tens-hundreds-thousands.md` in
 `problem-banks/` are ready-made custom topics.
 
 ## Files
@@ -249,10 +234,9 @@ Page Up and Page Down). `rounding.md` and `multiply-divide-tens-hundreds-thousan
 - `questions.py` – question generators (easy to tweak number ranges here), the
   answer checker, and the glue that turns problem banks into questions
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
-- `make_template.py` – optional: drafts a problem bank with Claude
 - `helptext.py` – the pages of the grown-ups how-to guide (plain data, so it is tested)
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
-  `factors-templates.md` shows templates, `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
+  `factors-templates.md` shows templates, `rounding.md`, `place-value-millions.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost
