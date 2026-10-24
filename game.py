@@ -23,7 +23,7 @@ import profiles
 import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
-from questions import CHALLENGE_TOPIC, TOPIC_INFO, TOPICS, check, feedback, make_questions
+from questions import CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, check, feedback, make_questions
 from worlds import WORLDS
 
 W, H = 1280, 720
@@ -844,6 +844,11 @@ class Game:
         self.button((512, 580, 256, 64), "DONE  (Esc)", (200, 190, 220), "back", 30)
         draw_text(self.screen, "Pick an explorer to see their stats, rename them, lock their rank or remove them.",
                   26, WHITE, (W // 2, 676), "center", shadow=INK)
+        if LIBRARY.errors:   # problems in problem-banks/ that couldn't be used (the rest still play)
+            n = len(LIBRARY.errors)
+            pygame.draw.rect(self.screen, INK, (0, 696, W, 24))
+            draw_text(self.screen, f"{n} problem{'s' if n != 1 else ''} in problem-banks/ skipped. First: {LIBRARY.errors[0]}",
+                      20, GOLD, (W // 2, 700), "center")
 
     def event_explorer(self, e):
         p = self.chosen

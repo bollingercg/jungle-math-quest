@@ -181,7 +181,7 @@ in the two small slots at the top right. Many of the problems come from
 
 Two-part problems show up as Part A then Part B.
 
-Factors & Multiples problems come straight from `factors-multiples-problems.md`;
+Factors & Multiples problems come straight from `problem-banks/factors.md`;
 add a problem there (same format) and it shows up in the game. List answers
 can be typed in any order, and pairs either way round (4 × 5 or 5 × 4). A wrong
 list says which numbers don't belong and how many are missing, and keeps what
@@ -192,6 +192,24 @@ A wrong answer gets a hint (and the diagram shows a visual hint); a second
 wrong answer shows the answer with a worked explanation. Stars are earned for
 answers right on the first try.
 
+## Problem banks
+
+Every `problem-banks/*.md` file (except `*.draft.md`) adds problems to a topic.
+The header names the topic (`- topic: factors`) or makes a new one
+(`- topic_id`, `- name`, `- color`), and says whether to `mode: add` (mixed 50 / 50
+with the built-in generator, the default) or `mode: replace`. A problem is
+either fixed (question and answer written out) or a template with number slots
+(`- n: 12-40`, `- n_expert: 40-100`), a `where` rule, derived values, word lists,
+and an answer written as an expression (`factors(n)`). `banks.py` documents the
+whole format and `problem-banks/factors-templates.md` has examples.
+
+A problem that can't be used is skipped and listed on the grown-ups screen; the
+game keeps going. Check your changes without starting the game:
+
+    ./run.sh --check-banks
+
+It prints five samples of every template (and exits 1 if anything was skipped).
+
 ## Files
 
 - `game.py` – game loop, map, challenge, and celebration screens
@@ -199,8 +217,11 @@ answers right on the first try.
 - `sky.py` – weather and the day / night cycle
 - `worlds.py` – the worlds (jungle, Autumn Hollow, the Lunar Base and the Training Camp): original hand-drawn maps, relics and flavor text
 - `mapgen.py` – draws a fresh random map for each new game
-- `questions.py` – question generators (easy to tweak number ranges here), and
-  the loader and answer checker for `factors-multiples-problems.md`
+- `questions.py` – question generators (easy to tweak number ranges here), the
+  answer checker, and the glue that turns problem banks into questions
+- `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
+- `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
+  `factors-templates.md` shows templates; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost

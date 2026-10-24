@@ -1,8 +1,11 @@
 # 4th Grade Math Problems: Factors and Multiples
 
+- topic: factors
+- mode: replace
+
 Problem bank for a math game. Each problem has an `id`, `category`, `answer_type`, `question`, `answer`, and a `hint`. An optional `explain` line is the worked answer the game shows after the question is answered.
 
-The game reads this file directly (`questions.py`), so new problems added here show up at the white Factors & Multiples dig sites.
+The game reads this file directly (see `banks.py` for the format), so new problems added here show up at the white Factors & Multiples dig sites. Problems marked `expert_only: yes` are for Expert rank only. `factors-templates.md` in this folder has problems with number slots that change every time.
 
 ## Answer types
 
@@ -60,6 +63,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 1 × 24, 2 × 12, 3 × 8, and 4 × 6 all make 24. So the factors are 1, 2, 3, 4, 6, 8, 12, and 24.
 
 ### fac-04
+- expert_only: yes
 - category: factors_list
 - answer_type: list
 - question: List all the factors of 36.
@@ -68,6 +72,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 1 × 36, 2 × 18, 3 × 12, 4 × 9, and 6 × 6 all make 36. So the factors are 1, 2, 3, 4, 6, 9, 12, 18, and 36.
 
 ### fac-05
+- expert_only: yes
 - category: factors_list
 - answer_type: list
 - question: List all the factors of 45.
@@ -92,6 +97,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 1 × 30, 2 × 15, 3 × 10, and 5 × 6 all make 30. After 5 × 6 the pairs just flip around.
 
 ### pair-03
+- expert_only: yes
 - category: factor_pairs
 - answer_type: pairs
 - question: List all the factor pairs of 48.
@@ -140,6 +146,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 9 × 1 = 9, 9 × 2 = 18, 9 × 3 = 27, 9 × 4 = 36, 9 × 5 = 45.
 
 ### mul-03
+- expert_only: yes
 - category: multiples_list
 - answer_type: list
 - question: List all the multiples of 7 between 20 and 50.
@@ -196,6 +203,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: Nothing but 1 and 29 goes into 29 evenly. So 29 is PRIME.
 
 ### pc-04
+- expert_only: yes
 - category: prime_composite
 - answer_type: prime_composite
 - question: Is 51 prime or composite?
@@ -204,6 +212,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 5 + 1 = 6 is in the 3 times table, so 3 is a factor: 3 × 17 = 51. 51 is COMPOSITE.
 
 ### pc-05
+- expert_only: yes
 - category: prime_composite
 - answer_type: list
 - question: List all the prime numbers between 30 and 50.
@@ -228,6 +237,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: Factors of 12: 1, 2, 3, 4, 6, 12. Factors of 18: 1, 2, 3, 6, 9, 18. Both lists have 1, 2, 3, and 6.
 
 ### com-02
+- expert_only: yes
 - category: common
 - answer_type: list
 - question: List the common multiples of 4 and 6 that are 30 or less.
@@ -252,6 +262,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 3 × 8 = 24, 6 × 4 = 24, and 8 × 3 = 24. 5 and 7 don't go into 24 evenly.
 
 ### word-02
+- expert_only: yes
 - category: word_problem
 - answer_type: number
 - question: Hot dogs come in packs of 8 and buns come in packs of 6. What is the smallest number of hot dogs you can buy so that you have exactly the same number of buns?
@@ -268,6 +279,7 @@ The game reads this file directly (`questions.py`), so new problems added here s
 - explain: 4 × 8 = 32 and 4 × 9 = 36. Mia jumps from 32 to 36, so she never says 34.
 
 ### word-04
+- expert_only: yes
 - category: word_problem
 - answer_type: list
 - question: 36 cookies are shared equally with no cookies left over. Which group sizes from 2 to 10 could share them?
