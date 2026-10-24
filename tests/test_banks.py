@@ -330,3 +330,14 @@ def test_words_only_takes_whole_numbers_in_range():
     for bad in (-1, 10 ** 9, True):
         with pytest.raises(BankError):
             banks.evaluate(banks.compile_expr("words(x)"), {"x": bad})
+
+
+def test_commas_writes_a_number_with_thousands_commas():
+    c = banks.FUNCS["commas"]
+    assert [c(n) for n in (0, 7, 999, 1000, 12345, 7000000)] == ["0", "7", "999", "1,000", "12,345", "7,000,000"]
+    ev = lambda src, **env: banks.evaluate(banks.compile_expr(src), env)
+    assert ev('"___" if p == 3 else commas(t)', p=2, t=4000) == "4,000"
+    assert ev('"___" if p == 3 else commas(t)', p=3, t=4000) == "___"
+    for bad in (-1, 10 ** 9, True):
+        with pytest.raises(BankError):
+            ev("commas(x)", x=bad)

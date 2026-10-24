@@ -127,6 +127,11 @@ def _words(n):
     return ", ".join(_below_thousand(v) + name for v, name in groups if v)
 
 
+def _commas(n):
+    """12345 -> '12,345', for text that mixes numbers with words such as a blank."""
+    return f"{_small(n, top=10 ** 9 - 1)[0]:,}"
+
+
 def _lcm(a, b):
     return a * b // math.gcd(a, b)
 
@@ -141,6 +146,7 @@ FUNCS = {
     "keep_multiples": lambda n, xs: [x for x in xs if n and x % n == 0],
     "primes_between": lambda a, b: [n for n in range(a, _small(b)[0] + 1) if _is_prime(n)],
     "words": _words,
+    "commas": _commas,
     "is_prime": _is_prime,
     "classify": _classify,
     "gcd": math.gcd,
