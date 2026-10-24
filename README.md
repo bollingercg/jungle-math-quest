@@ -227,6 +227,9 @@ read every problem, fix what you don't like, then rename the file to remove
 
 ### Choosing topics
 
+The grown-ups area has its own how-to guide (the **HOW-TO** button, or `H`). It opens by
+itself the first time, and explains where each feature is and how to add topics.
+
 A new topic (a header with `topic_id`) is off for everyone until a grown-up
 turns it on: Grown-ups, pick an explorer, **TOPICS**. Each explorer has their
 own list, and new explorers start with the built-in topics. A new game spreads
@@ -247,6 +250,7 @@ Page Up and Page Down). `rounding.md` and `multiply-divide-tens-hundreds-thousan
   answer checker, and the glue that turns problem banks into questions
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
 - `make_template.py` – optional: drafts a problem bank with Claude
+- `helptext.py` – the pages of the grown-ups how-to guide (plain data, so it is tested)
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
   `factors-templates.md` shows templates, `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
