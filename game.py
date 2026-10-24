@@ -41,9 +41,9 @@ SHORT_NAMES = {"division": "Division", "perimeter": "Perimeter", "area": "Area",
                "units": "Units", "equations": "Equations", "factors": "Factors"}
 
 
-def fit_size(text, max_width, sizes=(28, 24, 20, 17, 14)):
+def fit_size(text, max_width, sizes=(28, 24, 20, 17, 14), px=1):
     """The biggest font size at which text fits in max_width pixels (the smallest if none does)."""
-    return next((s for s in sizes if render(text, s, WHITE).get_width() <= max_width), sizes[-1])
+    return next((s for s in sizes if render(text, s, WHITE, px).get_width() <= max_width), sizes[-1])
 
 
 def short_name(topic):
@@ -1737,8 +1737,11 @@ class Game:
 
         s = self.screen
         title = TOPIC_INFO[q.topic][0].upper() if ch.topic else f"{self.w.goal.upper()} FINAL CHALLENGE"
-        draw_text(s, ("DIG SITE: " if ch.topic else "") + title, 30, INK, (24, 34), "midleft", px=2)
-        draw_text(s, f"Question {ch.i + 1} of {len(ch.questions)}", 36, INK, (W - 24, 34), "midright")
+        counter = f"Question {ch.i + 1} of {len(ch.questions)}"
+        heading = ("DIG SITE: " if ch.topic else "") + title
+        room = W - 48 - render(counter, 36, INK).get_width() - 30
+        draw_text(s, heading, fit_size(heading, room, (30, 26, 22, 18), px=2), INK, (24, 34), "midleft", px=2)
+        draw_text(s, counter, 36, INK, (W - 24, 34), "midright")
         for lab in labels:
             draw_text(s, lab["text"], lab["size"], lab["color"], lab["pos"], lab["anchor"])
 

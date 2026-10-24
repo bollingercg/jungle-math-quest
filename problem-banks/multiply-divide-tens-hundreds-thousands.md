@@ -18,6 +18,8 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer: 2
 - hint: What is 6 ÷ 3? That many hundreds.
 - explain: 2 hundreds = 200.
+- tablet: 600 ÷ 3
+- tablet_b: 600 ÷ 3
 - question_b: Part B: 600 ÷ 3 = 6 hundreds ÷ 3 = 2 hundreds = ___
 - answer_b: 200
 - hint_b: What number is 2 hundreds?
@@ -30,6 +32,8 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer: 5
 - hint: 1,500 is 15 hundreds. What is 15 ÷ 3?
 - explain: 5 hundreds = 500.
+- tablet: 1,500 ÷ 3
+- tablet_b: 1,500 ÷ 3
 - question_b: Part B: 1,500 ÷ 3 = 15 hundreds ÷ 3 = 5 hundreds = ___
 - answer_b: 500
 - hint_b: What number is 5 hundreds?
@@ -42,6 +46,8 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer: 3
 - hint: What is 6 ÷ 2? That many thousands.
 - explain: 3 thousands = 3,000.
+- tablet: 6,000 ÷ 2
+- tablet_b: 6,000 ÷ 2
 - question_b: Part B: 6,000 ÷ 2 = 6 thousands ÷ 2 = 3 thousands = ___
 - answer_b: 3000
 - hint_b: What number is 3 thousands?
@@ -54,6 +60,8 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer: 4
 - hint: 240 is 24 tens. What is 24 ÷ 6?
 - explain: 4 tens = 40.
+- tablet: 240 ÷ 6
+- tablet_b: 240 ÷ 6
 - question_b: Part B: 240 ÷ 6 = 24 tens ÷ 6 = 4 tens = ___
 - answer_b: 40
 - hint_b: What number is 4 tens?
@@ -65,6 +73,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 900 ÷ 3
 - answer: 300
 - hint: 9 hundreds ÷ 3 = ___ hundreds.
+- tablet: 900 ÷ 3
 - explain: 900 ÷ 3 = 300.
 
 ### div-02
@@ -73,6 +82,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 800 ÷ 4
 - answer: 200
 - hint: 8 hundreds ÷ 4 = ___ hundreds.
+- tablet: 800 ÷ 4
 - explain: 800 ÷ 4 = 200.
 
 ### div-03
@@ -81,6 +91,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 2,400 ÷ 6
 - answer: 400
 - hint: 2,400 is 24 hundreds. What is 24 ÷ 6?
+- tablet: 2,400 ÷ 6
 - explain: 2,400 ÷ 6 = 400.
 
 ### div-04
@@ -89,6 +100,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 3,500 ÷ 7
 - answer: 500
 - hint: 3,500 is 35 hundreds. What is 35 ÷ 7?
+- tablet: 3,500 ÷ 7
 - explain: 3,500 ÷ 7 = 500.
 
 ### div-05
@@ -97,6 +109,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 4,200 ÷ 6
 - answer: 700
 - hint: 4,200 is 42 hundreds. What is 42 ÷ 6?
+- tablet: 4,200 ÷ 6
 - explain: 4,200 ÷ 6 = 700.
 
 ### div-06
@@ -105,6 +118,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 5,600 ÷ 8
 - answer: 700
 - hint: 5,600 is 56 hundreds. What is 56 ÷ 8?
+- tablet: 5,600 ÷ 8
 - explain: 5,600 ÷ 8 = 700.
 
 ### div-07
@@ -113,6 +127,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 2,700 ÷ 9
 - answer: 300
 - hint: 2,700 is 27 hundreds. What is 27 ÷ 9?
+- tablet: 2,700 ÷ 9
 - explain: 2,700 ÷ 9 = 300.
 
 ### div-08
@@ -121,6 +136,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 4,000 ÷ 5
 - answer: 800
 - hint: 4,000 is 40 hundreds. What is 40 ÷ 5?
+- tablet: 4,000 ÷ 5
 - explain: 4,000 ÷ 5 = 800.
 
 ### uf-mul-01
@@ -130,6 +146,8 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer: 12
 - hint: What is 4 × 3? That many hundreds.
 - explain: 12 hundreds = 1,200.
+- tablet: 4 × 300
+- tablet_b: 4 × 300
 - question_b: Part B: 4 × 300 = 4 × 3 hundreds = 12 hundreds = ___
 - answer_b: 1200
 - hint_b: What number is 12 hundreds?
@@ -142,6 +160,8 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer: 8
 - hint: Tens times tens make hundreds. What is 2 × 4?
 - explain: 8 hundreds = 800.
+- tablet: 20 × 40
+- tablet_b: 20 × 40
 - question_b: Part B: 20 × 40 = 2 tens × 4 tens = 8 hundreds = ___
 - answer_b: 800
 - hint_b: What number is 8 hundreds?
@@ -153,6 +173,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 5 × 900
 - answer: 4500
 - hint: 5 × 9 hundreds = ___ hundreds.
+- tablet: 5 × 900
 - explain: 5 × 900 = 4,500.
 
 ### mul-02
@@ -161,6 +182,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 6 × 700
 - answer: 4200
 - hint: 6 × 7 hundreds = ___ hundreds.
+- tablet: 6 × 700
 - explain: 6 × 700 = 4,200.
 
 ### mul-03
@@ -169,6 +191,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 3 × 2,000
 - answer: 6000
 - hint: 3 × 2 thousands = ___ thousands.
+- tablet: 3 × 2,000
 - explain: 3 × 2,000 = 6,000.
 
 ### mul-04
@@ -177,6 +200,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 7 × 80
 - answer: 560
 - hint: 7 × 8 tens = ___ tens.
+- tablet: 7 × 80
 - explain: 7 × 80 = 560.
 
 ### mul-05
@@ -185,6 +209,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 8 × 5,000
 - answer: 40000
 - hint: 8 × 5 = 40, so it's 40 thousands.
+- tablet: 8 × 5,000
 - explain: 8 × 5,000 = 40,000.
 
 ### mul-06
@@ -193,6 +218,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 50 × 80
 - answer: 4000
 - hint: 5 tens × 8 tens = 40 hundreds.
+- tablet: 50 × 80
 - explain: 50 × 80 = 4,000.
 
 ### mul-07
@@ -201,6 +227,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 30 × 60
 - answer: 1800
 - hint: 3 tens × 6 tens = 18 hundreds.
+- tablet: 30 × 60
 - explain: 30 × 60 = 1,800.
 
 ### mul-08
@@ -209,6 +236,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 40 × 50
 - answer: 2000
 - hint: 4 × 5 = 20, so 4 tens × 5 tens = 20 hundreds. Watch the extra zero!
+- tablet: 40 × 50
 - explain: 40 × 50 = 2,000.
 
 ### mul-09
@@ -217,6 +245,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 60 × 70
 - answer: 4200
 - hint: 6 tens × 7 tens = 42 hundreds.
+- tablet: 60 × 70
 - explain: 60 × 70 = 4,200.
 
 ### mul-10
@@ -225,6 +254,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: 90 × 30
 - answer: 2700
 - hint: 9 tens × 3 tens = 27 hundreds.
+- tablet: 90 × 30
 - explain: 90 × 30 = 2,700.
 
 ### conv-01
@@ -233,6 +263,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: Luke has 6 feet of ribbon. He cuts the ribbon into 4 equal pieces. How many inches long is each piece of ribbon?
 - answer: 18
 - hint: First change 6 feet into inches (1 foot = 12 inches). Then divide by 4.
+- tablet: Change units, then ÷
 - explain: Luke has 6 feet of ribbon. He cuts the ribbon into 4 equal pieces. How many inches long is each piece of ribbon? = 18.
 
 ### conv-02
@@ -241,6 +272,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: A monkey has a vine that is 8 feet long. She cuts it into 6 equal pieces. How many inches long is each piece?
 - answer: 16
 - hint: 8 feet = 96 inches. Now divide by 6.
+- tablet: Change units, then ÷
 - explain: A monkey has a vine that is 8 feet long. She cuts it into 6 equal pieces. How many inches long is each piece? = 16.
 
 ### conv-03
@@ -249,6 +281,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: An explorer has 2 meters of rope. She cuts it into 4 equal pieces. How many centimeters long is each piece?
 - answer: 50
 - hint: 1 meter = 100 centimeters. Change 2 meters into centimeters, then divide by 4.
+- tablet: Change units, then ÷
 - explain: An explorer has 2 meters of rope. She cuts it into 4 equal pieces. How many centimeters long is each piece? = 50.
 
 ### conv-04
@@ -257,6 +290,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: A jungle hike lasts 3 hours. It is split into 6 equal parts. How many minutes long is each part?
 - answer: 30
 - hint: 3 hours = 180 minutes. Now divide by 6.
+- tablet: Change units, then ÷
 - explain: A jungle hike lasts 3 hours. It is split into 6 equal parts. How many minutes long is each part? = 30.
 
 ### word-01
@@ -265,6 +299,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: A store has 6 boxes of pencils. Each box holds 400 pencils. How many pencils are there in all?
 - answer: 2400
 - hint: 6 × 4 hundreds = ___ hundreds.
+- tablet: × or ÷ ?
 - explain: A store has 6 boxes of pencils. Each box holds 400 pencils. How many pencils are there in all? = 2,400.
 
 ### word-02
@@ -273,6 +308,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: A theater has 30 rows of seats. Each row has 20 seats. How many seats are there in all?
 - answer: 600
 - hint: 3 tens × 2 tens = ___ hundreds.
+- tablet: × or ÷ ?
 - explain: A theater has 30 rows of seats. Each row has 20 seats. How many seats are there in all? = 600.
 
 ### word-03
@@ -281,6 +317,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - question: A toucan collects 2,400 shiny stickers and puts them into 8 equal packs. How many stickers are in each pack?
 - answer: 300
 - hint: 2,400 is 24 hundreds. What is 24 ÷ 8?
+- tablet: × or ÷ ?
 - explain: A toucan collects 2,400 shiny stickers and puts them into 8 equal packs. How many stickers are in each pack? = 300.
 
 ### est-baseball
@@ -299,6 +336,9 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer_c: yes
 - hint_c: Compare the exact answer to your estimate. Are they close?
 - explain_c: Yes. The estimate was 27,000, and 26,539 is very close to 27,000.
+- tablet: Round, then estimate
+- tablet_b: Find the exact answer
+- tablet_c: Is it close?
 
 ### est-mops
 - category: estimate_multistep
@@ -316,6 +356,9 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer_c: yes
 - hint_c: Compare the exact answer to your estimate. Are they close?
 - explain_c: Yes. The estimate was 18,000, and 17,874 is very close to 18,000.
+- tablet: Round, then estimate
+- tablet_b: Find the exact answer
+- tablet_c: Is it close?
 
 ### est-jungle-park
 - category: estimate_multistep
@@ -333,4 +376,7 @@ Changes from the original file: a unit-form problem with two blanks is a two-par
 - answer_c: yes
 - hint_c: Compare the exact answer to your estimate. Are they close?
 - explain_c: Yes. The estimate was 15,000, and 14,863 is very close to 15,000.
+- tablet: Round, then estimate
+- tablet_b: Find the exact answer
+- tablet_c: Is it close?
 
