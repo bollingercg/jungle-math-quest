@@ -181,3 +181,18 @@ def test_explorer_screen_has_a_topics_button(g):
     g.chosen, g.scene = g.profile, "explorer"
     g.draw_explorer()
     assert any(a == "topics" for _, a in g.buttons)
+
+
+def test_long_topic_names_draw_on_every_screen(g):
+    start(g, [*questions.TOPICS, "place_value"])
+    g.profile["stats"]["topics"] = {"place_value": [4, 3], "area": [2, 2]}
+    g.scene = "map"
+    g.draw_hud()
+    g.scene = "title"
+    g.draw_title()
+    open_topics(g)
+    g.draw_topics()
+    g.scene = "explorer"
+    g.draw_explorer()
+    import game
+    assert game.fit_size("x" * 200, 100) == 14 and game.fit_size("Area", 400) == 28

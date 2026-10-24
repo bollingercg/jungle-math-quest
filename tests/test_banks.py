@@ -245,3 +245,22 @@ def test_check_banks_runs(capsys):
     assert questions.check_banks() == 0
     out = capsys.readouterr().out
     assert "fact-t01: template" in out and "All problems loaded." in out
+
+
+def test_three_part_problem():
+    t = tpl(n="2-9", question="A {n}", answer="n", question_b="B", answer_b="n * 2", question_c="C",
+            answer_type_c="yes_no", answer_c="n > 0", hint_c="h")
+    a, b, c = make(t)
+    assert [x.prompt[0] for x in (a, b, c)] == ["A", "B", "C"]
+    assert (c.answer_type, c.answer, c.hint) == ("yes_no", "yes", "h")
+
+
+def test_fixed_three_part_problem():
+    t = tpl(question="A", answer="1", question_b="B", answer_b="2", question_c="C", answer_c="3")
+    assert t.fixed and [i.answer for i in make(t)] == ["1", "2", "3"]
+
+
+def test_commas_in_a_typed_number_answer_are_fine():
+    q = questions.Question("x", "?", 26539)
+    assert questions.check(q, "26,539") is True and questions.check(q, "26539") is True
+    assert questions.check(q, "26,5") is False and questions.check(q, "abc") is None and questions.check(q, ",") is None

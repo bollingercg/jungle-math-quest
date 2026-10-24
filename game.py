@@ -41,6 +41,11 @@ SHORT_NAMES = {"division": "Division", "perimeter": "Perimeter", "area": "Area",
                "units": "Units", "equations": "Equations", "factors": "Factors"}
 
 
+def fit_size(text, max_width, sizes=(28, 24, 20, 17, 14)):
+    """The biggest font size at which text fits in max_width pixels (the smallest if none does)."""
+    return next((s for s in sizes if render(text, s, WHITE).get_width() <= max_width), sizes[-1])
+
+
 def short_name(topic):
     """A name that fits in the HUD legend."""
     return SHORT_NAMES.get(topic) or TOPIC_INFO[topic][0].split()[0][:10]
@@ -934,7 +939,8 @@ class Game:
             done, first = st["topics"][t]
             y = 186 + i * 34
             pygame.draw.rect(s, TOPIC_COLOR[t], (600, y + 6, 14, 14))
-            draw_text(s, TOPIC_INFO[t][0], 26, WHITE, (622, y + 2))
+            size = fit_size(TOPIC_INFO[t][0], 370, (26, 22, 18, 15))
+            draw_text(s, TOPIC_INFO[t][0], size, WHITE, (622, y + 2 + (26 - size) // 2))
             draw_text(s, f"{done}        {round(100 * first / done) if done else 0}%", 26, WHITE,
                       (1150, y + 2), "topright")
         if not topics:
@@ -1008,7 +1014,8 @@ class Game:
                        border=GOLD if i == self.topics_cursor else INK, b=3)
             pygame.draw.rect(s, TOPIC_COLOR[topic], (r.x + 14, r.y + 15, 18, 18))
             name = TOPIC_INFO[topic][0] + ("" if topic in TOPICS else "  (custom)")
-            draw_text(s, name, 28 if len(name) < 30 else 22, WHITE if topic in on else (130, 120, 170), (r.x + 46, r.y + 9))
+            size = fit_size(name, r.width - 46 - 80)
+            draw_text(s, name, size, WHITE if topic in on else (130, 120, 170), (r.x + 46, r.y + 9 + (28 - size) // 2))
             draw_text(s, "ON" if topic in on else "OFF", 28, (150, 235, 160) if topic in on else (255, 130, 110),
                       (r.right - 16, r.y + 9), "topright")
             self.buttons.append((r, ("topic", topic)))
@@ -1131,9 +1138,9 @@ class Game:
         self.explorer_badge(self.profile, (16, 16))
         draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S   Quit: Q", 26,
                   (200, 220, 255), (W // 2, 620), "center")
-        draw_text(self.screen, "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "")
-                                 for t in enabled_topics(self.profile["topics"])),
-                  26 if len(enabled_topics(self.profile["topics"])) <= 8 else 20, WHITE, (W // 2, 660), "center", shadow=INK)
+        names = "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "")
+                             for t in enabled_topics(self.profile["topics"]))
+        draw_text(self.screen, names, fit_size(names, W - 60, (26, 22, 18, 15)), WHITE, (W // 2, 660), "center", shadow=INK)
 
     def quit(self):
         self.autosave()

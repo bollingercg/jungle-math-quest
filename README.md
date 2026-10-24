@@ -217,7 +217,8 @@ turns it on: Grown-ups, pick an explorer, **TOPICS**. Each explorer has their
 own list, and new explorers start with the built-in topics. A new game spreads
 its 14 relics evenly across the topics that are on, and the final challenge
 mixes just those. The game remembers each dig site's topic, so changing the list
-affects new games only. `problem-banks/rounding.md` is a ready-made custom topic.
+affects new games only. `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` in
+`problem-banks/` are ready-made custom topics.
 
 ## Files
 
@@ -230,7 +231,7 @@ affects new games only. `problem-banks/rounding.md` is a ready-made custom topic
   answer checker, and the glue that turns problem banks into questions
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
-  `factors-templates.md` shows templates, `rounding.md` is a custom topic; `*.draft.md` files are ignored
+  `factors-templates.md` shows templates, `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost

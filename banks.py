@@ -23,7 +23,7 @@ each time it is dealt:
     - tablet: Factors of {n}   text for the stone tablet diagram
 
 `question_b`, `answer_b`, `hint_b`, `explain_b` (and optionally `answer_type_b`
-and `tablet_b`) make a two-part problem. Expressions go through Python's parser
+and `tablet_b`) make a two-part problem; the same with `_c` makes a third part. Expressions go through Python's parser
 but a strict whitelist walks the tree: numbers, text, names, arithmetic,
 comparisons, and/or/not, `a if c else b`, lists, and the functions in FUNCS.
 Nothing is ever passed to eval.
@@ -57,9 +57,9 @@ _KEY = re.compile(r"[a-z][a-z0-9_]*")
 _RANGE = re.compile(r"(\d+)\s*-\s*(\d+)")
 _SLOT = re.compile(r"\{([^{}:]+)(?::([^{}]*))?\}")
 _HEADER_KEYS = {"topic", "topic_id", "name", "color", "tip", "mode"}
-_PARTS = ("", "_b")
+_PARTS = ("", "_b", "_c")
 _FIELDS = {f"{base}{part}" for base in ("question", "answer", "hint", "explain", "tablet") for part in _PARTS}
-_RESERVED = _FIELDS | {"category", "answer_type", "answer_type_b", "where", "expert_only"}
+_RESERVED = _FIELDS | {"category", "answer_type", "answer_type_b", "answer_type_c", "where", "expert_only"}
 _BIG = 10 ** 9
 
 
@@ -319,8 +319,11 @@ class Template:
         self.parts = [p for p in _PARTS if "question" + p in f]
         if not self.parts or any("answer" + p not in f for p in self.parts):
             raise BankError("needs a question and an answer")
-        if "question_b" in f and "question" not in f:
-            raise BankError("question_b without a question")
+        if self.parts != [p for p in _PARTS if p in self.parts] or (self.parts and self.parts[0] != ""):
+            raise BankError("a later part (question_b, question_c) needs the parts before it")
+        if any(("question" + p) not in f and any(k.endswith(p) and k.split("_")[0] in ("answer", "hint", "explain", "tablet")
+                                                 for k in f) for p in _PARTS[1:]):
+            raise BankError("answer_b / hint_b / ... without a question_b (or the same for _c)")
         self.answer_types = {}
         for p in self.parts:
             kind = f.get("answer_type" + p) or f.get("answer_type")

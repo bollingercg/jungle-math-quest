@@ -895,7 +895,8 @@ def build_question(topic, item):
         answer, kind, shown = _list_set(ans), "list", ans
         if not answer:
             raise ValueError("a list answer needs at least one number")
-    text = item.tablet or (_tablet_text(item.category, item.prompt) if item.category in _TABLET_CATEGORIES else "")
+    legacy = topic == "factors" and item.category in _TABLET_CATEGORIES   # tablet words for the factors bank's categories
+    text = item.tablet or (_tablet_text(item.category, item.prompt) if legacy else "")
     return Question(topic, item.prompt, answer, "", item.hint,
                     item.explain or f"The answer is {shown or answer}.",
                     {"kind": "tablet", "text": text} if text else {}, kind, choices, shown)
@@ -944,6 +945,7 @@ def check(q, text):
         return None if got is None else got == q.answer
     if q.kind == "list":
         return _list_set(text) == q.answer if _nums(text) else None
+    text = text.replace(",", "")        # 26,539 and 26539 are the same answer
     return int(text) == q.answer if text.isdigit() else None
 
 
