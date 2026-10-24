@@ -836,6 +836,7 @@ def equations(level, rng=random):
 # Factors & multiples live entirely in problem-banks/factors.md; other banks add to a topic
 # or make a new one (see banks.py).
 CHOICES = {"yes_no": ("yes", "no"), "prime_composite": ("prime", "composite", "neither")}
+_NUMBER = re.compile(r"\d+|\d{1,3}(,\d{3})+")
 _PAIR = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.I)
 _TABLET_CATEGORIES = {"factors_list", "factor_pairs", "is_factor", "is_multiple", "multiples_list",
                       "prime_composite", "common", "word_problem"}
@@ -945,8 +946,9 @@ def check(q, text):
         return None if got is None else got == q.answer
     if q.kind == "list":
         return _list_set(text) == q.answer if _nums(text) else None
-    text = text.replace(",", "")        # 26,539 and 26539 are the same answer
-    return int(text) == q.answer if text.isdigit() else None
+    if not _NUMBER.fullmatch(text):     # 26,539 and 26539 are the same answer; 2,6 is not an answer
+        return None
+    return int(text.replace(",", "")) == q.answer
 
 
 def feedback(q, text):

@@ -46,6 +46,11 @@ def fit_size(text, max_width, sizes=(28, 24, 20, 17, 14), px=1):
     return next((s for s in sizes if render(text, s, WHITE, px).get_width() <= max_width), sizes[-1])
 
 
+def stat_row_step(n):
+    """Pixels between rows of the by-topic stats, so n rows fit in the box (34 when there's room)."""
+    return min(34, (566 - 186) // max(n, 1))
+
+
 def short_name(topic):
     """A name that fits in the HUD legend."""
     return SHORT_NAMES.get(topic) or TOPIC_INFO[topic][0].split()[0][:10]
@@ -919,6 +924,11 @@ class Game:
             self.cursor = self.page = 0
             self.scene = "grownup"
 
+    def stat_topics(self, st):
+        """The topics this explorer has answered questions on, built-in first, then custom, then the challenge."""
+        known = [*TOPICS, *(t for t in LIBRARY.topics if t not in TOPICS and t in TOPIC_INFO), CHALLENGE_TOPIC]
+        return [t for t in known if t in st["topics"]]
+
     def draw_explorer(self):
         p, s = self.chosen, self.screen
         self.draw_backdrop("GROWN-UPS")
@@ -933,15 +943,15 @@ class Game:
             draw_text(s, line, 30, WHITE, (140, 214 + i * 36))
         draw_text(s, "By topic", 30, GOLD, (600, 150))
         draw_text(s, "answered   1st try", 24, (200, 220, 255), (1150, 154), "topright")
-        known = [*TOPICS, *(t for t in LIBRARY.topics if t not in TOPICS and t in TOPIC_INFO), CHALLENGE_TOPIC]
-        topics = [t for t in known if t in st["topics"]][:11]
+        topics = self.stat_topics(st)
+        step = stat_row_step(len(topics))
         for i, t in enumerate(topics):
             done, first = st["topics"][t]
-            y = 186 + i * 34
+            y = 186 + i * step
             pygame.draw.rect(s, TOPIC_COLOR[t], (600, y + 6, 14, 14))
-            size = fit_size(TOPIC_INFO[t][0], 370, (26, 22, 18, 15))
+            size = min(fit_size(TOPIC_INFO[t][0], 370, (26, 22, 18, 15)), 26 if step >= 30 else 20)
             draw_text(s, TOPIC_INFO[t][0], size, WHITE, (622, y + 2 + (26 - size) // 2))
-            draw_text(s, f"{done}        {round(100 * first / done) if done else 0}%", 26, WHITE,
+            draw_text(s, f"{done}        {round(100 * first / done) if done else 0}%", min(26, step - 2), WHITE,
                       (1150, y + 2), "topright")
         if not topics:
             draw_text(s, "No questions answered yet.", 26, (200, 220, 255), (600, 190))

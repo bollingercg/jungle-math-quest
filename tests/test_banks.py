@@ -263,4 +263,23 @@ def test_fixed_three_part_problem():
 def test_commas_in_a_typed_number_answer_are_fine():
     q = questions.Question("x", "?", 26539)
     assert questions.check(q, "26,539") is True and questions.check(q, "26539") is True
-    assert questions.check(q, "26,5") is False and questions.check(q, "abc") is None and questions.check(q, ",") is None
+    assert questions.check(q, "abc") is None and questions.check(q, ",") is None
+
+
+def test_a_part_c_needs_a_part_b():
+    with pytest.raises(BankError):
+        tpl(n="1-3", question="A", answer="n", question_c="C", answer_c="n")
+    with pytest.raises(BankError):
+        tpl(n="1-3", question="A", answer="n", answer_b="n")            # an answer with no question_b
+    with pytest.raises(BankError):
+        tpl(n="1-3", question="A", answer="n", question_b="B", answer_b="n", hint_c="h")
+    tpl(n="1-3", question="A", answer="n", question_b="B", answer_b="n")    # fine
+
+
+def test_only_proper_thousands_commas_are_accepted():
+    q = questions.Question("x", "?", 26539)
+    for good in ("26539", "26,539", " 26,539 "):
+        assert questions.check(q, good) is True
+    for odd in ("2,6", "1,2,3", "26,5", "26,5390", ",539", "26,", "12,34"):
+        assert questions.check(q, odd) is None, odd                   # unreadable: try again, no penalty
+    assert questions.check(questions.Question("x", "?", 123), "1,2,3") is None

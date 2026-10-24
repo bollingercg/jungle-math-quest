@@ -154,7 +154,8 @@ def parse_args(argv):
             p.error(f"--color must be one of {', '.join(banks.COLORS)}")
     if not 1 <= opts.count <= 20:
         p.error("--count must be from 1 to 20")
-    slug = re.sub(r"[^a-z0-9_-]", "", (opts.out or opts.topic or opts.topic_id).lower().replace(".draft.md", ""))
+    name = re.sub(r"(\.draft)?\.md$", "", (opts.out or opts.topic or opts.topic_id).lower())
+    slug = re.sub(r"[^a-z0-9_-]", "", name)
     opts.path = os.path.join(opts.dir, f"{slug or 'topic'}.draft.md")
     if os.path.exists(opts.path) and not opts.force:
         p.error(f"{opts.path} already exists (use --force to replace it)")
