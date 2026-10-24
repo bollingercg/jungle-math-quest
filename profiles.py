@@ -71,6 +71,8 @@ def _clean(p, pid):
         "last_world": p.get("last_world") if isinstance(p.get("last_world"), str) else None,
         "last_rank": p.get("last_rank") if p.get("last_rank") in RANKS else 1,
         "rank_lock": p.get("rank_lock") if p.get("rank_lock") in RANKS else None,
+        # topic ids a grown-up turned on; None = every built-in topic and no custom ones
+        "topics": p["topics"] if isinstance(p.get("topics"), list) and all(isinstance(t, str) for t in p["topics"]) else None,
     }
 
 

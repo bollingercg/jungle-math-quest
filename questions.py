@@ -974,14 +974,36 @@ for _topic, _bank in LIBRARY.topics.items():
             TOPIC_INFO[_topic] = (_bank.name, _bank.tip)   # PR 3 puts custom topics on the map
 
 
-def make_questions(topic, level, n, rng=random):
-    """n distinct questions. topic=None mixes all topics (the final temple challenge).
+def enabled_topics(saved):
+    """The topics a game may use, from an explorer's saved choice (None = every built-in topic).
+
+    Unknown ids (a bank file was removed) are dropped, built-in topics come first in their usual order,
+    and an empty result falls back to every built-in topic.
+    """
+    custom = [t for t, b in LIBRARY.topics.items() if not b.builtin and b.entries]
+    if not isinstance(saved, (list, tuple)):
+        return list(TOPICS)
+    picked = [t for t in (*TOPICS, *custom) if t in saved]
+    return picked or list(TOPICS)
+
+
+def assign_topics(topics, n, rng=random):
+    """A topic for each of n dig sites, as even as possible (counts differ by at most 1)."""
+    order = rng.sample(list(topics), len(topics))   # shuffled, so the extra sites don't always go to the same topics
+    sites = [order[i % len(order)] for i in range(n)]
+    rng.shuffle(sites)
+    return sites
+
+
+def make_questions(topic, level, n, rng=random, topics=None):
+    """n distinct questions. topic=None mixes `topics` (default: all built-in), the final temple challenge.
 
     A generator may return a list of linked questions (Part A, Part B); they stay together.
     """
     groups, seen = [], set()
     count = attempts = 0
-    order = rng.sample(TOPICS, len(TOPICS))  # which topics a short final challenge gets
+    topics = list(topics or TOPICS)
+    order = rng.sample(topics, len(topics))  # which topics a short final challenge gets
     while count < n:
         t = topic or order[len(groups) % len(order)]
         made = GENERATORS[t](level, rng)
