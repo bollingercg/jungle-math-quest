@@ -24,7 +24,7 @@ import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
 from questions import (CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, assign_topics, check, enabled_topics,
-                       feedback, make_questions)
+                       feedback, make_questions, toggle_topic, topic_choices)
 from worlds import WORLDS
 
 W, H = 1280, 720
@@ -887,7 +887,7 @@ class Game:
         action = self.clicked_button(e)
         if e.type == pygame.KEYDOWN:
             action = {pygame.K_ESCAPE: "back", pygame.K_r: "rename", pygame.K_l: "lock",
-                      pygame.K_d: "delete"}.get(e.key, action)
+                      pygame.K_t: "topics", pygame.K_d: "delete"}.get(e.key, action)
         if action != "delete":
             self.confirm_delete = False
         if action == "back":
@@ -895,6 +895,9 @@ class Game:
             self.scene = "grownup"
         elif action == "rename":
             self.open_form(p)
+        elif action == "topics":
+            sound.play("click")
+            self.topics_cursor, self.topics_msg, self.scene = 0, "", "topics"
         elif action == "lock":
             order = [None, *profiles.RANKS]
             p["rank_lock"] = order[(order.index(p["rank_lock"]) + 1) % len(order)]
@@ -937,14 +940,84 @@ class Game:
         if not topics:
             draw_text(s, "No questions answered yet.", 26, (200, 220, 255), (600, 190))
         lock = {None: "ANY RANK", 1: "EXPLORER ONLY", 2: "EXPERT ONLY"}[p["rank_lock"]]
-        self.button((130, 590, 230, 64), "RENAME  (R)", (120, 210, 255), "rename", 30)
-        self.button((380, 590, 330, 64), f"RANK: {lock}  (L)", (255, 238, 150), "lock", 28)
-        self.button((730, 590, 230, 64), "REALLY DELETE?" if self.confirm_delete else "DELETE  (D)",
-                    (255, 110, 90), "delete", 28)
-        self.button((980, 590, 170, 64), "BACK", (200, 190, 220), "back", 30)
+        self.button((100, 590, 200, 64), "RENAME  (R)", (120, 210, 255), "rename", 28)
+        self.button((315, 590, 200, 64), "TOPICS  (T)", (150, 235, 160), "topics", 28)
+        self.button((530, 590, 300, 64), f"RANK: {lock}  (L)", (255, 238, 150), "lock", 24)
+        self.button((845, 590, 215, 64), "REALLY DELETE?" if self.confirm_delete else "DELETE  (D)",
+                    (255, 110, 90), "delete", 24)
+        self.button((1075, 590, 105, 64), "BACK", (200, 190, 220), "back", 28)
         if self.confirm_delete:
             draw_text(s, f"This removes {p['name']} and all their saved games. Press DELETE again to be sure.",
                       26, GOLD, (W // 2, 682), "center", shadow=INK)
+
+    # ---------------------------------------------------------- topics
+    TOPIC_ROWS = 8          # per column; two columns, so up to 16 topics fit
+
+    def topic_rows(self):
+        return topic_choices()[:2 * self.TOPIC_ROWS]
+
+    def toggle_topic_row(self, topic):
+        p = self.chosen
+        new = toggle_topic(p["topics"], topic)
+        if new is None:
+            sound.play("bump")
+            self.topics_msg = "At least one topic has to stay on."
+            return
+        p["topics"], self.topics_msg = new, ""
+        self.store.save(p)
+        sound.play("click")
+
+    def event_topics(self, e):
+        rows = self.topic_rows()
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            n, per = len(rows), self.TOPIC_ROWS
+            if e.key == pygame.K_ESCAPE:
+                action = "back"
+            elif e.key == pygame.K_UP:
+                self.topics_cursor = (self.topics_cursor - 1) % n
+            elif e.key == pygame.K_DOWN:
+                self.topics_cursor = (self.topics_cursor + 1) % n
+            elif e.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.topics_cursor = (self.topics_cursor + (per if e.key == pygame.K_RIGHT else -per)) % n \
+                    if n > per else self.topics_cursor
+            elif e.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                action = ("topic", rows[self.topics_cursor])
+            elif e.key == pygame.K_a:
+                action = "all"
+        if action == "back":
+            sound.play("click")
+            self.scene = "explorer"
+        elif action == "all":
+            self.chosen["topics"], self.topics_msg = None, ""    # None = every built-in topic, no custom ones
+            self.store.save(self.chosen)
+            sound.play("click")
+        elif isinstance(action, tuple) and action[0] == "topic":
+            self.topics_cursor = rows.index(action[1])
+            self.toggle_topic_row(action[1])
+
+    def draw_topics(self):
+        s, p = self.screen, self.chosen
+        self.draw_backdrop("TOPICS")
+        chunky_box(s, (60, 96, 1160, 484), (40, 30, 80))
+        on = enabled_topics(p["topics"])
+        for i, topic in enumerate(self.topic_rows()):
+            col, row = divmod(i, self.TOPIC_ROWS)
+            r = pygame.Rect(84 + col * 570, 108 + row * 56, 550, 48)
+            chunky_box(s, r, (70, 55, 120) if topic in on else (25, 20, 45),
+                       border=GOLD if i == self.topics_cursor else INK, b=3)
+            pygame.draw.rect(s, TOPIC_COLOR[topic], (r.x + 14, r.y + 15, 18, 18))
+            name = TOPIC_INFO[topic][0] + ("" if topic in TOPICS else "  (custom)")
+            draw_text(s, name, 28 if len(name) < 30 else 22, WHITE if topic in on else (130, 120, 170), (r.x + 46, r.y + 9))
+            draw_text(s, "ON" if topic in on else "OFF", 28, (150, 235, 160) if topic in on else (255, 130, 110),
+                      (r.right - 16, r.y + 9), "topright")
+            self.buttons.append((r, ("topic", topic)))
+        self.button((100, 590, 260, 64), "BUILT-INS  (A)", (150, 235, 160), "all", 28)
+        self.button((1030, 590, 150, 64), "DONE", (200, 190, 220), "back", 30)
+        note = self.topics_msg or f"{p['name']}'s NEW games use the topics that are ON. Games already started keep theirs."
+        draw_text(s, note, 24, GOLD if self.topics_msg else (200, 220, 255), (W // 2, 676), "center", shadow=INK)
+        if len(topic_choices()) > len(self.topic_rows()):
+            draw_text(s, "More topics than fit: only the first 16 are listed.", 22, GOLD, (W // 2, 700), "center", shadow=INK)
 
     # ----------------------------------------------------------- title
     @property

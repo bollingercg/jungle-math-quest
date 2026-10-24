@@ -49,3 +49,29 @@ def test_the_extra_dig_sites_are_not_always_the_first_topics():
 def test_final_challenge_only_uses_the_enabled_topics():
     qs = make_questions(None, 1, 14, random.Random(1), topics=["area", "units"])
     assert {q.topic for q in qs} == {"area", "units"}
+
+
+def test_toggle_topic_turns_one_off_and_on_but_never_the_last_one(monkeypatch):
+    from questions import toggle_topic
+    saved = toggle_topic(None, "area")
+    assert saved == [t for t in TOPICS if t != "area"]
+    assert toggle_topic(saved, "area") == list(TOPICS)             # back in the usual order
+    assert toggle_topic(["area"], "area") is None          # refused: at least one topic stays on
+    assert toggle_topic(None, "nonsense") is None
+    assert toggle_topic(None, "remainders") is None
+
+
+def test_topic_choices_lists_built_in_then_custom_topics(monkeypatch):
+    zoo = banks.TopicBank("zoo", "Zoo", "tip", (1, 2, 3), "add", False)
+    zoo.entries.append(object())
+    monkeypatch.setitem(questions.LIBRARY.topics, "zoo", zoo)
+    assert questions.topic_choices() == [*TOPICS, "rounding", "zoo"]   # rounding ships in problem-banks/
+
+
+def test_the_shipped_custom_topic_plays_end_to_end():
+    assert "rounding" in questions.topic_choices()
+    for level in (1, 2):
+        qs = make_questions("rounding", level, 12, random.Random(level))
+        assert len(qs) == 12 and {q.topic for q in qs} == {"rounding"}
+    mixed = make_questions(None, 1, 14, random.Random(2), topics=["rounding", "area"])
+    assert {q.topic for q in mixed} == {"rounding", "area"}

@@ -974,17 +974,30 @@ for _topic, _bank in LIBRARY.topics.items():
             TOPIC_INFO[_topic] = (_bank.name, _bank.tip)   # PR 3 puts custom topics on the map
 
 
+def topic_choices():
+    """Every topic a grown-up can turn on: the built-in ones, then any custom topics from problem-banks/."""
+    return [*TOPICS, *(t for t, b in LIBRARY.topics.items() if not b.builtin and b.entries)]
+
+
 def enabled_topics(saved):
     """The topics a game may use, from an explorer's saved choice (None = every built-in topic).
 
     Unknown ids (a bank file was removed) are dropped, built-in topics come first in their usual order,
     and an empty result falls back to every built-in topic.
     """
-    custom = [t for t, b in LIBRARY.topics.items() if not b.builtin and b.entries]
     if not isinstance(saved, (list, tuple)):
         return list(TOPICS)
-    picked = [t for t in (*TOPICS, *custom) if t in saved]
-    return picked or list(TOPICS)
+    return [t for t in topic_choices() if t in saved] or list(TOPICS)
+
+
+def toggle_topic(saved, topic):
+    """The explorer's topics after switching `topic` on or off, or None if that isn't allowed
+    (not a choosable topic, or it would leave no topic on)."""
+    if topic not in topic_choices():
+        return None
+    current = enabled_topics(saved)
+    new = [t for t in current if t != topic] if topic in current else [t for t in topic_choices() if t in (*current, topic)]
+    return new or None
 
 
 def assign_topics(topics, n, rng=random):

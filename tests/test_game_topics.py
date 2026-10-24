@@ -115,3 +115,69 @@ def test_short_names_match_the_old_hud_legend():
     import game
     assert [game.short_name(t) for t in questions.TOPICS] == [
         "Division", "Perimeter", "Area", "Radius", "Units", "Equations", "Factors"]
+
+
+def open_topics(g):
+    g.chosen, g.scene, g.topics_cursor, g.topics_msg = g.profile, "topics", 0, ""
+
+
+def press(g, key):
+    import pygame
+    g.event_topics(pygame.event.Event(pygame.KEYDOWN, key=key))
+
+
+def test_topics_screen_toggles_and_saves_for_that_explorer(g):
+    import pygame
+    open_topics(g)
+    g.draw_topics()
+    press(g, pygame.K_SPACE)                                   # cursor is on Division
+    assert g.profile["topics"] == [t for t in questions.TOPICS if t != "division"]
+    assert g.store.load()[0]["topics"] == g.profile["topics"]
+    press(g, pygame.K_SPACE)
+    assert "division" in g.profile["topics"]
+
+
+def test_topics_screen_will_not_turn_off_the_last_topic(g):
+    import pygame
+    g.profile["topics"] = ["division"]
+    open_topics(g)
+    press(g, pygame.K_SPACE)
+    assert g.profile["topics"] == ["division"] and g.topics_msg
+    g.draw_topics()
+
+
+def test_topics_screen_moves_with_the_arrows_and_leaves_with_escape(g):
+    import pygame
+    open_topics(g)
+    press(g, pygame.K_DOWN)
+    press(g, pygame.K_DOWN)
+    assert g.topics_cursor == 2
+    press(g, pygame.K_UP)
+    press(g, pygame.K_UP)
+    press(g, pygame.K_UP)
+    assert g.topics_cursor == len(g.topic_rows()) - 1             # wraps
+    press(g, pygame.K_ESCAPE)
+    assert g.scene == "explorer"
+
+
+def test_mouse_click_toggles_a_topic(g):
+    import pygame
+    open_topics(g)
+    g.draw_topics()
+    rect, action = next((r, a) for r, a in g.buttons if a == ("topic", "area"))
+    g.event_topics(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    assert "area" not in g.profile["topics"]
+
+
+def test_a_game_with_a_custom_topic_enabled_uses_it(g):
+    start(g, [*questions.TOPICS, "rounding"])
+    assert "rounding" in g.relic_topics
+    pos = next(p for p, i in g.w.site_relic.items() if g.relic_topics[i] == "rounding")
+    ch = __import__("game").Challenge(g.site_topic(pos), 1, 3, site=pos)
+    assert {q.topic for q in ch.questions} == {"rounding"}
+
+
+def test_explorer_screen_has_a_topics_button(g):
+    g.chosen, g.scene = g.profile, "explorer"
+    g.draw_explorer()
+    assert any(a == "topics" for _, a in g.buttons)

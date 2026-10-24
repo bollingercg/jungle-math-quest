@@ -210,6 +210,15 @@ game keeps going. Check your changes without starting the game:
 
 It prints five samples of every template (and exits 1 if anything was skipped).
 
+### Choosing topics
+
+A new topic (a header with `topic_id`) is off for everyone until a grown-up
+turns it on: Grown-ups, pick an explorer, **TOPICS**. Each explorer has their
+own list, and new explorers start with the built-in topics. A new game spreads
+its 14 relics evenly across the topics that are on, and the final challenge
+mixes just those. The game remembers each dig site's topic, so changing the list
+affects new games only. `problem-banks/rounding.md` is a ready-made custom topic.
+
 ## Files
 
 - `game.py` – game loop, map, challenge, and celebration screens
@@ -221,7 +230,7 @@ It prints five samples of every template (and exits 1 if anything was skipped).
   answer checker, and the glue that turns problem banks into questions
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
-  `factors-templates.md` shows templates; `*.draft.md` files are ignored
+  `factors-templates.md` shows templates, `rounding.md` is a custom topic; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost
