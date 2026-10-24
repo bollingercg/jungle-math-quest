@@ -280,3 +280,65 @@ def test_a_seven_digit_answer_can_be_typed_and_drawn(g):
     g.draw()
     g.event_challenge(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r"))
     assert g.challenge.state in ("ask", "reveal", "right")
+
+
+# ------------------------------------------------------------------ the how-to guide
+def key_event(g, scene_handler, key):
+    import pygame
+    getattr(g, scene_handler)(pygame.event.Event(pygame.KEYDOWN, key=key, unicode=""))
+
+
+def test_first_visit_to_grown_ups_opens_the_guide_once(g):
+    g.open_grownups()
+    assert g.scene == "help" and g.store.settings["help_seen"] is True
+    import profiles
+    assert profiles._read_json(g.store.settings_file).get("help_seen") is True   # saved: survives a restart
+    key_event(g, "event_help", __import__("pygame").K_ESCAPE)
+    assert g.scene == "grownup"
+    g.open_grownups()
+    assert g.scene == "grownup"
+
+
+def test_how_to_button_and_key_open_the_guide_and_escape_returns(g):
+    import pygame
+    g.store.settings["help_seen"] = True
+    g.open_grownups()
+    g.draw_grownup()
+    action = next(a for _, a in g.buttons if a == "help")
+    g.event_grownup(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                       pos=next(r for r, a in g.buttons if a == "help").center))
+    assert g.scene == "help" and g.help_page == 0
+    key_event(g, "event_help", pygame.K_ESCAPE)
+    assert g.scene == "grownup"
+    key_event(g, "event_grownup", pygame.K_h)
+    assert g.scene == "help"
+
+
+def test_guide_pages_turn_with_keys_buttons_and_tabs(g):
+    import helptext
+    import pygame
+    g.help_page, g.scene = 0, "help"
+    last = len(helptext.PAGES) - 1
+    key_event(g, "event_help", pygame.K_RIGHT)
+    assert g.help_page == 1
+    key_event(g, "event_help", pygame.K_LEFT)
+    key_event(g, "event_help", pygame.K_LEFT)
+    assert g.help_page == 0                                   # does not wrap past the first page
+    g.help_page = last
+    key_event(g, "event_help", pygame.K_RIGHT)
+    assert g.help_page == last
+    g.draw_help()
+    tab = next(r for r, a in g.buttons if a == ("tab", 2))
+    g.event_help(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tab.center))
+    assert g.help_page == 2
+    g.buttons = []
+    g.draw_help()
+    assert "next" in [a for _, a in g.buttons] and "prev" in [a for _, a in g.buttons]
+
+
+def test_every_guide_page_draws(g):
+    import helptext
+    g.scene = "help"
+    for i in range(len(helptext.PAGES)):
+        g.help_page, g.buttons = i, []
+        g.draw_help()

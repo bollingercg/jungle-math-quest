@@ -212,6 +212,9 @@ It prints five samples of every template (and exits 1 if anything was skipped).
 
 ### Choosing topics
 
+The grown-ups area has its own how-to guide (the **HOW-TO** button, or `H`). It opens by
+itself the first time, and explains where each feature is and how to add topics.
+
 A new topic (a header with `topic_id`) is off for everyone until a grown-up
 turns it on: Grown-ups, pick an explorer, **TOPICS**. Each explorer has their
 own list, and new explorers start with the built-in topics. A new game spreads
@@ -231,6 +234,7 @@ Page Up and Page Down). `rounding.md`, `place-value-millions.md` and `multiply-d
 - `questions.py` – question generators (easy to tweak number ranges here), the
   answer checker, and the glue that turns problem banks into questions
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
+- `helptext.py` – the pages of the grown-ups how-to guide (plain data, so it is tested)
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
   `factors-templates.md` shows templates, `rounding.md`, `place-value-millions.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type

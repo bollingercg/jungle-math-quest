@@ -18,6 +18,7 @@ import art
 import autumn
 import camp
 import diagrams
+import helptext
 import lunar
 import profiles
 import sky
@@ -44,6 +45,10 @@ SHORT_NAMES = {"division": "Division", "perimeter": "Perimeter", "area": "Area",
 def fit_size(text, max_width, sizes=(28, 24, 20, 17, 14), px=1):
     """The biggest font size at which text fits in max_width pixels (the smallest if none does)."""
     return next((s for s in sizes if render(text, s, WHITE, px).get_width() <= max_width), sizes[-1])
+
+
+HELP_X, HELP_WIDTH = 100, 1080         # where the how-to text goes, and how wide
+HELP_TOP, HELP_HEIGHT = 200, 366
 
 
 def stat_row_step(n):
@@ -865,14 +870,78 @@ class Game:
         self.profiles = self.store.load()
         self.cursor = self.page = 0
         self.scene = "grownup"
+        if not self.store.settings.get("help_seen"):      # the first visit opens the how-to guide
+            self.store.settings["help_seen"] = True
+            self.store.save_settings()
+            self.open_help()
+
+    def open_help(self):
+        self.help_page, self.scene = 0, "help"
+
+    def event_help(self, e):
+        last = len(helptext.PAGES) - 1
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                action = "back"
+            elif e.key in (pygame.K_LEFT, pygame.K_PAGEUP):
+                action = "prev"
+            elif e.key in (pygame.K_RIGHT, pygame.K_PAGEDOWN, pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                action = "next"
+            elif pygame.K_1 <= e.key < pygame.K_1 + len(helptext.PAGES):
+                action = ("tab", e.key - pygame.K_1)
+        if action == "back":
+            sound.play("click")
+            self.scene = "grownup"
+        elif action == "prev" and self.help_page > 0:
+            self.help_page -= 1
+            sound.play("click")
+        elif action == "next" and self.help_page < last:
+            self.help_page += 1
+            sound.play("click")
+        elif isinstance(action, tuple) and action[0] == "tab":
+            self.help_page = action[1]
+            sound.play("click")
+
+    def draw_help(self):
+        s, i = self.screen, self.help_page
+        pg = helptext.PAGES[i]
+        self.draw_backdrop("HOW-TO")
+        chunky_box(s, (60, 96, 1160, 484), (40, 30, 80))
+        for n, p in enumerate(helptext.PAGES):             # tabs along the top
+            r = pygame.Rect(84 + n * 186, 106, 178, 40)
+            chunky_box(s, r, (255, 238, 150) if n == i else (70, 55, 120), border=GOLD if n == i else INK, b=3)
+            draw_text(s, f"{n + 1}  {p.tab}", 22, INK if n == i else WHITE, r.center, "center")
+            self.buttons.append((r, ("tab", n)))
+        draw_text(s, pg.title, 32, GOLD, (HELP_X, 156), "topleft")
+        lines, _ = helptext.layout(pg, lambda text, size: render(text, size, WHITE).get_width(), HELP_WIDTH)
+        for ln in lines:
+            y = HELP_TOP + ln.y
+            if ln.kind == "path":
+                w = render(ln.text, ln.size, WHITE).get_width()
+                chunky_box(s, (HELP_X + ln.indent - 12, y - 3, w + 24, helptext.LINE), (70, 55, 120), border=GOLD, b=2)
+            if ln.first and ln.marker:
+                draw_text(s, ln.marker, ln.size, GOLD, (HELP_X + ln.indent - helptext.INDENT[ln.kind] + 6, y))
+            draw_text(s, ln.text, ln.size, GOLD if ln.kind == "h" else WHITE, (HELP_X + ln.indent, y))
+        last = i == len(helptext.PAGES) - 1
+        self.button((100, 590, 220, 64), "< PREVIOUS", (255, 238, 150), "prev", 28, i > 0)
+        self.button((340, 590, 220, 64), "NEXT >", (150, 235, 160), "next", 28, not last)
+        self.button((1030, 590, 150, 64), "DONE", (200, 190, 220), "back", 30)
+        draw_text(s, f"Page {i + 1} of {len(helptext.PAGES)}      Arrow keys turn pages.  Esc closes.", 24, WHITE,
+                  (790, 622), "center", shadow=INK)
 
     def event_grownup(self, e):
         action = self.grid_event(e, len(self.profiles))
         if e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
             action = "back"
+        elif e.type == pygame.KEYDOWN and e.key == pygame.K_h:
+            action = "help"
         if action == "back":
             sound.play("click")
             self.to_profiles()
+        elif action == "help":
+            sound.play("click")
+            self.open_help()
         elif isinstance(action, tuple):
             sound.play("click")
             self.chosen, self.confirm_delete = self.profiles[action[1]], False
@@ -884,8 +953,9 @@ class Game:
             self.draw_grid(self.profiles)
         else:
             draw_text(self.screen, "No explorers yet.", 40, WHITE, (W // 2, 300), "center", shadow=INK)
-        self.button((512, 580, 256, 64), "DONE  (Esc)", (200, 190, 220), "back", 30)
-        draw_text(self.screen, "Pick an explorer to see their stats, rename them, lock their rank or remove them.",
+        self.button((372, 580, 256, 64), "HOW-TO  (H)", (150, 235, 160), "help", 30)
+        self.button((652, 580, 256, 64), "DONE  (Esc)", (200, 190, 220), "back", 30)
+        draw_text(self.screen, "Pick an explorer for their progress, topics, rank lock and more.   New here? Press H.",
                   26, WHITE, (W // 2, 676), "center", shadow=INK)
         if LIBRARY.errors:   # problems in problem-banks/ that couldn't be used (the rest still play)
             n = len(LIBRARY.errors)
