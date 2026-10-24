@@ -23,10 +23,30 @@ import profiles
 import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
-from questions import CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, check, feedback, make_questions
+from questions import (CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, assign_topics, check, enabled_topics,
+                       feedback, make_questions)
 from worlds import WORLDS
 
 W, H = 1280, 720
+
+
+def register_topic_colors():
+    """Custom topics (from problem-banks/) get their header color on the map, the HUD and the challenge."""
+    for topic, bank in LIBRARY.topics.items():
+        if not bank.builtin and bank.entries:
+            TOPIC_COLOR[topic] = bank.color
+
+
+SHORT_NAMES = {"division": "Division", "perimeter": "Perimeter", "area": "Area", "radius": "Radius",
+               "units": "Units", "equations": "Equations", "factors": "Factors"}
+
+
+def short_name(topic):
+    """A name that fits in the HUD legend."""
+    return SHORT_NAMES.get(topic) or TOPIC_INFO[topic][0].split()[0][:10]
+
+
+register_topic_colors()
 LW, LH = 320, 180
 SCALE = 4
 MAP_Y = 20                 # low-res y where the map starts (HUD above)
@@ -172,9 +192,9 @@ class Particles:
 
 # --------------------------------------------------------------- challenge
 class Challenge:
-    def __init__(self, topic, level, n, site=None):
+    def __init__(self, topic, level, n, site=None, topics=None):
         self.topic, self.site = topic, site
-        self.questions = make_questions(topic, level, n)
+        self.questions = make_questions(topic, level, n, topics=topics)
         self.i = 0
         self.first_try = 0
         self.missed = 0              # questions that ran out of tries
@@ -294,6 +314,7 @@ class Game:
     def reset(self):
         w = self.w
         self.found = [False] * len(w.relics)
+        self.relic_topics = [r[2] for r in w.relics]   # start_game picks new ones; a save keeps its own
         self.challenge_found = [False] * len(w.challenge_relics)
         self.site_stars = {}
         self.groves_found = set()
@@ -335,7 +356,12 @@ class Game:
     def site_topic(self, pos):
         if pos in self.w.challenge_sites:
             return CHALLENGE_TOPIC
-        return self.w.relics[self.w.site_relic[pos]][2]
+        return self.relic_topics[self.w.site_relic[pos]]
+
+    def final_topics(self):
+        """The topics this game's dig sites use (the final challenge mixes just these)."""
+        used = set(self.relic_topics)
+        return [t for t in (*TOPICS, *sorted(used - set(TOPICS))) if t in used]
 
     def site_id(self, pos):
         """("relic" | "challenge", index) for a dig site position."""
@@ -362,6 +388,7 @@ class Game:
         self.saves[self.w.key] = dict(
             level=self.level,
             found=self.found,
+            relic_topics=self.relic_topics,
             challenge_found=self.challenge_found,
             relic_stars=[[*self.site_id(p), n] for p, n in self.site_stars.items()],
             groves=sorted(self.groves_found),
@@ -409,6 +436,11 @@ class Game:
             if len(found) != len(w.relics) or len(challenge_found) != len(w.challenge_relics):
                 raise ValueError("save doesn't match this world")
             self.found, self.challenge_found = found, challenge_found
+            # a topic the game no longer knows (its bank was removed) falls back to the world's own for that site
+            saved = d.get("relic_topics")
+            if isinstance(saved, list) and len(saved) == len(w.relics):
+                self.relic_topics = [t if t in TOPIC_INFO and t != CHALLENGE_TOPIC else w.relics[i][2]
+                                     for i, t in enumerate(saved)]
             self.groves_found = set(d["groves"]) & set(w.groves)
             self.has_map = bool(d["has_map"])
             self.stars, self.answered, self.right_first = d["stars"], d["answered"], d["right_first"]
@@ -893,7 +925,8 @@ class Game:
             draw_text(s, line, 30, WHITE, (140, 214 + i * 36))
         draw_text(s, "By topic", 30, GOLD, (600, 150))
         draw_text(s, "answered   1st try", 24, (200, 220, 255), (1150, 154), "topright")
-        topics = [t for t in (*TOPICS, CHALLENGE_TOPIC) if t in st["topics"]]
+        known = [*TOPICS, *(t for t in LIBRARY.topics if t not in TOPICS and t in TOPIC_INFO), CHALLENGE_TOPIC]
+        topics = [t for t in known if t in st["topics"]][:11]
         for i, t in enumerate(topics):
             done, first = st["topics"][t]
             y = 186 + i * 34
@@ -927,6 +960,7 @@ class Game:
         self.store.save(self.profile)
         self.lay_out(random.getrandbits(32))   # a brand-new map every game
         self.reset()
+        self.relic_topics = assign_topics(enabled_topics(self.profile["topics"]), len(self.w.relics))
         self.scene = "map"
 
     def event_title(self, e):
@@ -1024,8 +1058,9 @@ class Game:
         self.explorer_badge(self.profile, (16, 16))
         draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S   Quit: Q", 26,
                   (200, 220, 255), (W // 2, 620), "center")
-        draw_text(self.screen, "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "") for t in TOPICS),
-                  26, WHITE, (W // 2, 660), "center", shadow=INK)
+        draw_text(self.screen, "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "")
+                                 for t in enabled_topics(self.profile["topics"])),
+                  26 if len(enabled_topics(self.profile["topics"])) <= 8 else 20, WHITE, (W // 2, 660), "center", shadow=INK)
 
     def quit(self):
         self.autosave()
@@ -1173,7 +1208,7 @@ class Game:
             self.scene = "challenge"
         elif ch == "G":
             sound.play("dig")
-            self.challenge = Challenge(None, self.level, FINAL_QUESTIONS)
+            self.challenge = Challenge(None, self.level, FINAL_QUESTIONS, topics=self.final_topics())
             self.scene = "challenge"
         if progressed:
             self.save_game()
@@ -1404,22 +1439,26 @@ class Game:
             big = pygame.transform.scale_by(img, 3)
             x = 12 + i * 44
             chunky_box(s, (x, 10, 42, 58), (70, 55, 120) if self.found[i] else (25, 20, 45),
-                       border=TOPIC_COLOR[self.w.relics[i][2]])
+                       border=TOPIC_COLOR[self.relic_topics[i]])
             if self.found[i]:
                 s.blit(big, big.get_rect(center=(x + 21, 39)))
             else:
                 draw_text(s, "?", 32, (90, 80, 140), (x + 21, 39), "center")
-        legend = [("Division", "division"), ("Perimeter", "perimeter"), ("Area", "area"),
-                  ("Radius", "radius"), ("Units", "units"), ("Equations", "equations"),
-                  ("Factors", "factors")]
-        x = 12 + len(self.relic_imgs) * 44 + 8
-        for col in range(4):             # 4 columns, each as wide as its longest name
-            names = legend[col::4]
+        legend = [(short_name(t), t) for t in self.final_topics()]
+        x0 = 12 + len(self.relic_imgs) * 44 + 8
+        ncols = max(4, -(-len(legend) // 2))              # 2 rows, each column as wide as its longest name
+        columns = [c for c in (legend[col::ncols] for col in range(ncols)) if c]
+        for size in (22, 18, 15):                          # shrink until it clears the star counter
+            widths = [16 + max(render(n, size, WHITE).get_width() for n, _ in c) + 10 for c in columns]
+            if x0 + sum(widths) <= 1016:
+                break
+        x = x0
+        for names, width in zip(columns, widths):
             for row, (name, topic) in enumerate(names):
                 y = 14 + row * 30
                 pygame.draw.rect(s, TOPIC_COLOR[topic], (x, y + 4, 12, 12))
-                draw_text(s, name, 22, WHITE, (x + 16, y + 1))
-            x += 16 + max(render(n, 22, WHITE).get_width() for n, _ in names) + 10
+                draw_text(s, name, size, WHITE, (x + 16, y + 1 + (22 - size) // 2))
+            x += width
         s.blit(pygame.transform.scale_by(self.star, 3), (1022, 8))
         draw_text(s, f"x {self.stars}", 34, WHITE, (1064, 12))
         s.blit(pygame.transform.scale_by(self.grove_icon, 3), (1026, 46))
@@ -1749,7 +1788,7 @@ class Game:
             name, topic, img = self.w.challenge_relics[idx][1], CHALLENGE_TOPIC, self.challenge_imgs[idx]
             site = next(p for p, i in self.w.challenge_sites.items() if i == idx)
         else:
-            _, name, topic = self.w.relics[idx]
+            name, topic = self.w.relics[idx][1], self.relic_topics[idx]
             img = self.relic_imgs[idx]
             site = next(p for p, i in self.w.site_relic.items() if i == idx)
         self.draw_rays(160, 80, [TOPIC_COLOR[topic], (255, 245, 180)])
