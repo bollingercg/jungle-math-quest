@@ -7,3 +7,4 @@ settings.json
 save.json.migrated
 *.tmp
 .pytest_cache/
+build/

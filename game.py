@@ -7,6 +7,7 @@ equations, factors & multiples) to unearth the lost relics.
 Find them all to open the Lost Temple (or the Old Hollow Manor, Moon Base
 Alpha or the Grand Stadium)!
 """
+import asyncio
 import math
 import random
 import sys
@@ -29,6 +30,7 @@ from questions import (CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, assign_topi
 from worlds import WORLDS
 
 W, H = 1280, 720
+WEB = sys.platform == "emscripten"      # running in a browser (pygbag), not on a desktop
 
 
 def register_topic_colors():
@@ -245,14 +247,14 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Jungle Relic Quest")
         self.screen = pygame.display.set_mode((W, H), pygame.SCALED)
-        # open the window at 90% of the desktop, keeping the 16:9 shape
-        dw, dh = pygame.display.get_desktop_sizes()[0]
-        k = 0.9 * min(dw / W, dh / H)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            window = pygame.Window.from_display_module()
-        window.size = (round(W * k), round(H * k))
-        window.position = pygame.WINDOWPOS_CENTERED
+        if not WEB:   # open the window at 90% of the desktop, keeping the 16:9 shape (a browser sizes its own canvas)
+            dw, dh = pygame.display.get_desktop_sizes()[0]
+            k = 0.9 * min(dw / W, dh / H)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                window = pygame.Window.from_display_module()
+            window.size = (round(W * k), round(H * k))
+            window.position = pygame.WINDOWPOS_CENTERED
         self.low = pygame.Surface((LW, LH))
         self.clock = pygame.time.Clock()
         sound.init()
@@ -519,7 +521,8 @@ class Game:
         self.mini_map = pygame.transform.scale_by(mini, self.mini_tile)
 
     # ------------------------------------------------------------ loop
-    def run(self):
+    async def run(self):
+        """The game loop. It is a coroutine so a browser build (pygbag) can hand control back every frame."""
         while True:
             dt = self.clock.tick(60) / 1000
             self.t += dt
@@ -550,6 +553,12 @@ class Game:
             self.particles.update()
             self.draw()
             pygame.display.flip()
+            if WEB:      # spike: report the frame rate to the browser console every ~2 seconds
+                self.frames = getattr(self, "frames", 0) + 1
+                if self.frames % 120 == 0:
+                    import platform
+                    platform.window.console.log(f"FPS {self.clock.get_fps():.1f} scene={self.scene}")
+            await asyncio.sleep(0)
 
     def toggle_treasure_map(self):
         if self.has_map:
@@ -2031,4 +2040,4 @@ class Game:
 
 
 if __name__ == "__main__":
-    Game().run()
+    asyncio.run(Game().run())

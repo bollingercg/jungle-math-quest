@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME_MAX = 12
@@ -95,25 +96,113 @@ def record_win(p):
     p["stats"]["wins"] += 1
 
 
+# --------------------------------------------------------------- backends
+class FileBackend:
+    """Profiles and settings as JSON files on disk (a desktop)."""
+
+    def read(self, path):
+        return _read_json(path)
+
+    def write(self, path, data):
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        except OSError:
+            return False
+        return _write_json(path, data)
+
+    def names(self, directory):
+        try:
+            return os.listdir(directory)
+        except OSError:
+            return []
+
+    def remove(self, path):
+        try:
+            os.remove(path)
+        except OSError:
+            return False
+        return True
+
+    def exists(self, path):
+        return os.path.exists(path)
+
+    def rename(self, src, dst):
+        os.replace(src, dst)
+
+
+class BrowserBackend:
+    """The same, kept in the browser's localStorage: files in a web build are wiped when the page reloads.
+
+    `storage` is window.localStorage (or anything with getItem, setItem, removeItem, key and length).
+    Keys are the path inside the game folder, so they don't depend on where the build is installed.
+    """
+    PREFIX = "jrq:"
+
+    def __init__(self, storage):
+        self.storage = storage
+
+    def _key(self, path):
+        return self.PREFIX + (os.path.relpath(path, HERE) if os.path.isabs(path) else path)
+
+    def read(self, path):
+        try:
+            data = json.loads(self.storage.getItem(self._key(path)))
+        except (TypeError, ValueError):       # nothing there (None), or a damaged entry
+            return None
+        return data if isinstance(data, dict) else None
+
+    def write(self, path, data):
+        try:
+            self.storage.setItem(self._key(path), json.dumps(data))
+        except Exception:                      # full, or blocked (private browsing): the game keeps going
+            return False
+        return True
+
+    def names(self, directory):
+        prefix = self._key(directory) + "/"
+        keys = (self.storage.key(i) for i in range(int(self.storage.length)))
+        return [k[len(prefix):] for k in keys if k and k.startswith(prefix) and "/" not in k[len(prefix):]]
+
+    def remove(self, path):
+        if not self.exists(path):
+            return False
+        self.storage.removeItem(self._key(path))
+        return True
+
+    def exists(self, path):
+        return self.storage.getItem(self._key(path)) is not None
+
+    def rename(self, src, dst):
+        self.storage.setItem(self._key(dst), self.storage.getItem(self._key(src)))
+        self.storage.removeItem(self._key(src))
+
+
+def default_backend():
+    """Files on a desktop; localStorage when the game runs in a browser (pygbag)."""
+    if sys.platform == "emscripten":
+        import platform
+        return BrowserBackend(platform.window.localStorage)
+    return FileBackend()
+
+
 # ------------------------------------------------------------------ store
 class Store:
-    """The profiles/ folder and settings.json under one root folder (the game's own, normally)."""
+    """The profiles and settings.json under one root (the game's own folder, normally), kept by a backend."""
 
-    def __init__(self, root=HERE):
+    def __init__(self, root=HERE, backend=None):
+        self.root = root
+        self.backend = backend or default_backend()
         self.dir = os.path.join(root, "profiles")
         self.settings_file = os.path.join(root, "settings.json")
         self.legacy_file = os.path.join(root, "save.json")
         self.settings = {"sound": True, "fullscreen": False}
-        self.settings.update(_read_json(self.settings_file) or {})
+        self.settings.update(self.backend.read(self.settings_file) or {})
 
     def _path(self, pid):
         return os.path.join(self.dir, f"{pid}.json")
 
     def _ids(self):
-        try:
-            names = os.listdir(self.dir)
-        except OSError:
-            return []
+        names = self.backend.names(self.dir)
         return sorted((m[0][:-5] for m in map(_ID.fullmatch, names) if m), key=lambda s: int(s[2:]))
 
     def load(self):
@@ -121,14 +210,13 @@ class Store:
         self.migrate()
         out = []
         for pid in self._ids():
-            data = _read_json(self._path(pid))
+            data = self.backend.read(self._path(pid))
             if data is not None:          # an unreadable file is left alone, not deleted
                 out.append(_clean(data, pid))
         return out
 
     def save(self, p):
-        os.makedirs(self.dir, exist_ok=True)
-        return _write_json(self._path(p["id"]), p)
+        return self.backend.write(self._path(p["id"]), p)
 
     def name_problem(self, name, profiles, exclude=None):
         """Why this name can't be used ("" if it can)."""
@@ -149,17 +237,13 @@ class Store:
         return p
 
     def delete(self, p):
-        try:
-            os.remove(self._path(p["id"]))
-        except OSError:
-            return False
-        return True
+        return self.backend.remove(self._path(p["id"]))
 
     def migrate(self):
         """The first time, the old one-file save.json becomes the first profile, "Player 1"."""
-        if self._ids() or not os.path.exists(self.legacy_file):
+        if self._ids() or not self.backend.exists(self.legacy_file):
             return None
-        saves = _read_json(self.legacy_file) or {}
+        saves = self.backend.read(self.legacy_file) or {}
         p = _clean({"name": "Player 1", "saves": saves}, "p-0001")
         s = p["stats"]
         for d in saves.values():           # lifetime stats start from what the saves already show
@@ -173,12 +257,12 @@ class Store:
         p["last_world"] = next(iter(saves), None)   # open on a world with a game to continue
         if not self.save(p):
             return None
-        os.replace(self.legacy_file, self.legacy_file + ".migrated")   # kept, just in case
+        self.backend.rename(self.legacy_file, self.legacy_file + ".migrated")   # kept, just in case
         return p
 
     # -------------------------------------------------------- settings
     def save_settings(self):
-        return _write_json(self.settings_file, self.settings)
+        return self.backend.write(self.settings_file, self.settings)
 
     @property
     def has_pin(self):
