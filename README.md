@@ -210,6 +210,21 @@ game keeps going. Check your changes without starting the game:
 
 It prints five samples of every template (and exits 1 if anything was skipped).
 
+### Drafting a bank with Claude (optional)
+
+`make_template.py` asks Claude to draft a bank from a plain-English request. It
+needs the Anthropic SDK (`.venv/bin/python -m pip install anthropic`) and an
+`ANTHROPIC_API_KEY` (or `ant auth login`). One request costs a few cents.
+
+    ./run.sh --make-template "rounding to the nearest 10, 100 and 1,000" \
+        --topic-id rounding --name Rounding --color navy --count 6
+
+Use `--topic area` instead to add to a built-in topic. It checks the draft with
+the same loader the game uses, sends anything that fails back to Claude (up to two
+tries), and saves `problem-banks/<name>.draft.md`. Drafts are ignored by the game:
+read every problem, fix what you don't like, then rename the file to remove
+`.draft`. It won't overwrite a draft without `--force`.
+
 ### Choosing topics
 
 A new topic (a header with `topic_id`) is off for everyone until a grown-up
@@ -230,6 +245,7 @@ affects new games only. `rounding.md` and `multiply-divide-tens-hundreds-thousan
 - `questions.py` – question generators (easy to tweak number ranges here), the
   answer checker, and the glue that turns problem banks into questions
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
+- `make_template.py` – optional: drafts a problem bank with Claude
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
   `factors-templates.md` shows templates, `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
