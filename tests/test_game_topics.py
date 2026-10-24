@@ -196,3 +196,25 @@ def test_long_topic_names_draw_on_every_screen(g):
     g.draw_explorer()
     import game
     assert game.fit_size("x" * 200, 100) == 14 and game.fit_size("Area", 400) == 28
+
+
+def test_stats_rows_shrink_to_fit_instead_of_being_cut_off():
+    import game
+    for n in (1, 5, 8, 11, 14, 20):
+        step = game.stat_row_step(n)
+        assert 186 + n * step <= 566 and step <= 34
+    assert game.stat_row_step(5) == 34
+
+
+def test_stats_screen_lists_every_topic_played(g, monkeypatch):
+    import banks
+    for i in range(6):
+        t = banks.TopicBank(f"c{i}", f"Custom {i}", "tip", banks.COLORS["green"], "add", False)
+        t.entries.append(object())
+        monkeypatch.setitem(questions.LIBRARY.topics, f"c{i}", t)
+        monkeypatch.setitem(questions.TOPIC_INFO, f"c{i}", (f"Custom {i}", "tip"))
+        monkeypatch.setitem(art.TOPIC_COLOR, f"c{i}", banks.COLORS["green"])
+    g.profile["stats"]["topics"] = {t: [2, 1] for t in [*questions.TOPICS, "remainders", *(f"c{i}" for i in range(6))]}
+    assert len(g.stat_topics(g.profile["stats"])) == 14
+    g.chosen, g.scene = g.profile, "explorer"
+    g.draw_explorer()

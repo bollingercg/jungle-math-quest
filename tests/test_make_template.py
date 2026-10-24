@@ -132,3 +132,9 @@ def test_extract_entries_from_fenced_or_plain_text():
     assert make_template.extract_entries("hello\n```markdown\n### a\n- x: 1\n```\nbye").startswith("### a")
     assert make_template.extract_entries("### a\n- x: 1").startswith("### a")
     assert make_template.extract_entries("no problems here") == ""
+
+
+@pytest.mark.parametrize("out", ["rounding", "rounding.md", "rounding.draft.md", "Rounding.DRAFT.md"])
+def test_out_names_all_end_up_as_name_dot_draft_dot_md(out, tmp_path):
+    opts = make_template.parse_args(args(tmp_path, "--out", out))
+    assert opts.path == str(tmp_path / "rounding.draft.md")

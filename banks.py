@@ -319,11 +319,11 @@ class Template:
         self.parts = [p for p in _PARTS if "question" + p in f]
         if not self.parts or any("answer" + p not in f for p in self.parts):
             raise BankError("needs a question and an answer")
-        if self.parts != [p for p in _PARTS if p in self.parts] or (self.parts and self.parts[0] != ""):
-            raise BankError("a later part (question_b, question_c) needs the parts before it")
-        if any(("question" + p) not in f and any(k.endswith(p) and k.split("_")[0] in ("answer", "hint", "explain", "tablet")
-                                                 for k in f) for p in _PARTS[1:]):
-            raise BankError("answer_b / hint_b / ... without a question_b (or the same for _c)")
+        for before, p in zip(_PARTS, _PARTS[1:]):
+            if any(k in _RESERVED and k.endswith(p) for k in f) and "question" + p not in f:
+                raise BankError(f"has answer{p} / hint{p} / ... but no question{p}")
+            if "question" + p in f and "question" + before not in f:
+                raise BankError(f"has question{p} but no question{before}: parts go in order")
         self.answer_types = {}
         for p in self.parts:
             kind = f.get("answer_type" + p) or f.get("answer_type")
