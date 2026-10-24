@@ -146,3 +146,21 @@ def test_every_number_answer_fits_the_answer_box():
             for it in samples(pid, level, 60):
                 if it.answer_type == "number":
                     assert it.answer.isdigit() and len(it.answer) <= 8, (pid, it.answer)
+
+
+def test_expert_expanded_form_blank_can_be_any_place_up_to_the_millions():
+    e = entries()["pvm-t15"]
+    assert e.expert_only
+    blanks = set()
+    for seed in range(300):
+        [it] = e.make(2, random.Random(seed))
+        n, rest = re.fullmatch(rf"{N} = (.+)\. What number goes in the blank\?", it.prompt).groups()
+        parts = rest.split(" + ")
+        assert len(parts) == 7 and parts.count("___") == 1, it.prompt
+        place = 6 - parts.index("___")                      # the parts run from millions down to ones
+        blanks.add(place)
+        known = sum(NUM(p) for p in parts if p != "___")
+        assert int(it.answer) == NUM(n) - known, it.prompt
+        assert int(it.answer) == digit_at(NUM(n), place) * 10 ** place and int(it.answer) != 0
+        assert NUM(n) >= 1000000
+    assert blanks == set(range(7))                          # ones through millions all come up

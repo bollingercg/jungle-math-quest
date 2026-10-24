@@ -244,6 +244,26 @@ Digit slots: `a` is the hundred thousands digit, `b` ten thousands, `c` thousand
 - explain: The digit in the thousands place of {n:,} is {c}, so the missing part is {c * 1000:,}.
 - tablet: {n:,}
 
+### pvm-t15
+- category: expanded_form
+- answer_type: number
+- expert_only: yes
+- a: 1-9
+- b: 1-9
+- c: 1-9
+- d: 1-9
+- e: 1-9
+- f: 1-9
+- g: 1-9
+- n: = g * 1000000 + a * 100000 + b * 10000 + c * 1000 + d * 100 + e * 10 + f
+- p: 0-6
+- pname: = "ones" if p == 0 else "tens" if p == 1 else "hundreds" if p == 2 else "thousands" if p == 3 else "ten thousands" if p == 4 else "hundred thousands" if p == 5 else "millions"
+- question: {n:,} = {"___" if p == 6 else commas(g * 1000000)} + {"___" if p == 5 else commas(a * 100000)} + {"___" if p == 4 else commas(b * 10000)} + {"___" if p == 3 else commas(c * 1000)} + {"___" if p == 2 else commas(d * 100)} + {"___" if p == 1 else commas(e * 10)} + {"___" if p == 0 else commas(f)}. What number goes in the blank?
+- answer: (n // 10 ** p % 10) * 10 ** p
+- hint: Which place is missing from the sum? Find that digit in {n:,}.
+- explain: The digit in the {pname} place of {n:,} is {n // 10 ** p % 10}, so the missing part is {(n // 10 ** p % 10) * 10 ** p:,}.
+- tablet: {n:,}
+
 ### pvm-t14
 - category: digit_in_place
 - answer_type: yes_no
