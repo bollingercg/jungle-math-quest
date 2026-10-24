@@ -232,7 +232,8 @@ turns it on: Grown-ups, pick an explorer, **TOPICS**. Each explorer has their
 own list, and new explorers start with the built-in topics. A new game spreads
 its 14 relics evenly across the topics that are on, and the final challenge
 mixes just those. The game remembers each dig site's topic, so changing the list
-affects new games only. `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` in
+affects new games only. With more than 16 topics the screen has pages (the PAGE buttons, or
+Page Up and Page Down). `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` in
 `problem-banks/` are ready-made custom topics.
 
 ## Files

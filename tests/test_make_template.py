@@ -42,9 +42,12 @@ class FakeClient:
 
     def create(self, **kw):
         self.calls.append(kw)
-        text = self.replies.pop(0)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        text, stop = reply if isinstance(reply, tuple) else (reply, "end_turn")
         block = types.SimpleNamespace(type="text", text=text)
-        return types.SimpleNamespace(content=[block], stop_reason="end_turn", stop_details=None)
+        return types.SimpleNamespace(content=[block], stop_reason=stop, stop_details=None)
 
 
 def args(tmp_path, *extra):
@@ -138,3 +141,40 @@ def test_extract_entries_from_fenced_or_plain_text():
 def test_out_names_all_end_up_as_name_dot_draft_dot_md(out, tmp_path):
     opts = make_template.parse_args(args(tmp_path, "--out", out))
     assert opts.path == str(tmp_path / "rounding.draft.md")
+
+
+def test_an_existing_topic_id_is_refused(tmp_path):
+    for topic_id in ("rounding", "place_value"):             # both ship in problem-banks/
+        with pytest.raises(SystemExit):
+            make_template.main(["x", "--topic-id", topic_id, "--name", "N", "--color", "green", "--dir", str(tmp_path)],
+                               FakeClient(GOOD))
+
+
+def test_a_reply_cut_off_at_max_tokens_loses_its_last_problem(tmp_path, capsys):
+    client = FakeClient((GOOD, "max_tokens"))
+    assert make_template.main(args(tmp_path), client) == 0
+    text = (tmp_path / "demo.draft.md").read_text(encoding="utf-8")
+    assert "### demo-t01" in text and "### demo-t02" not in text
+    assert "cut off" in capsys.readouterr().out
+
+
+def test_a_reply_cut_off_in_its_only_problem_writes_nothing(tmp_path):
+    only_one = GOOD.split("### demo-t02")[0] + "```"
+    assert make_template.main(args(tmp_path), FakeClient((only_one, "max_tokens"))) == 1
+    assert not (tmp_path / "demo.draft.md").exists()
+
+
+def test_a_failed_repair_call_still_saves_the_first_draft(tmp_path, capsys):
+    client = FakeClient(BAD, RuntimeError("boom"))
+    assert make_template.main(args(tmp_path), client) == 1
+    text = (tmp_path / "demo.draft.md").read_text(encoding="utf-8")
+    assert "### demo-t01" in text and "<!--" in text
+    assert "boom" in capsys.readouterr().out
+
+
+def test_missing_credentials_are_reported_but_a_real_bug_is_not_hidden(tmp_path, capsys):
+    no_creds = TypeError("Could not resolve authentication method. Expected one of api_key, auth_token")
+    assert make_template.main(args(tmp_path), FakeClient(no_creds)) == 1
+    assert "ANTHROPIC_API_KEY" in capsys.readouterr().out
+    with pytest.raises(TypeError):
+        make_template.main(args(tmp_path), FakeClient(TypeError("unexpected keyword argument 'nope'")))
