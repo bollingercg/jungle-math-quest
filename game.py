@@ -23,10 +23,35 @@ import profiles
 import sky
 import sound
 from art import C, PAL, TILE, TOPIC_COLOR
-from questions import CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, check, feedback, make_questions
+from questions import (CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, assign_topics, check, enabled_topics,
+                       feedback, make_questions, toggle_topic, topic_choices)
 from worlds import WORLDS
 
 W, H = 1280, 720
+
+
+def register_topic_colors():
+    """Custom topics (from problem-banks/) get their header color on the map, the HUD and the challenge."""
+    for topic, bank in LIBRARY.topics.items():
+        if not bank.builtin and bank.entries:
+            TOPIC_COLOR[topic] = bank.color
+
+
+SHORT_NAMES = {"division": "Division", "perimeter": "Perimeter", "area": "Area", "radius": "Radius",
+               "units": "Units", "equations": "Equations", "factors": "Factors"}
+
+
+def fit_size(text, max_width, sizes=(28, 24, 20, 17, 14), px=1):
+    """The biggest font size at which text fits in max_width pixels (the smallest if none does)."""
+    return next((s for s in sizes if render(text, s, WHITE, px).get_width() <= max_width), sizes[-1])
+
+
+def short_name(topic):
+    """A name that fits in the HUD legend."""
+    return SHORT_NAMES.get(topic) or TOPIC_INFO[topic][0].split()[0][:10]
+
+
+register_topic_colors()
 LW, LH = 320, 180
 SCALE = 4
 MAP_Y = 20                 # low-res y where the map starts (HUD above)
@@ -172,9 +197,9 @@ class Particles:
 
 # --------------------------------------------------------------- challenge
 class Challenge:
-    def __init__(self, topic, level, n, site=None):
+    def __init__(self, topic, level, n, site=None, topics=None):
         self.topic, self.site = topic, site
-        self.questions = make_questions(topic, level, n)
+        self.questions = make_questions(topic, level, n, topics=topics)
         self.i = 0
         self.first_try = 0
         self.missed = 0              # questions that ran out of tries
@@ -294,6 +319,7 @@ class Game:
     def reset(self):
         w = self.w
         self.found = [False] * len(w.relics)
+        self.relic_topics = [r[2] for r in w.relics]   # start_game picks new ones; a save keeps its own
         self.challenge_found = [False] * len(w.challenge_relics)
         self.site_stars = {}
         self.groves_found = set()
@@ -335,7 +361,12 @@ class Game:
     def site_topic(self, pos):
         if pos in self.w.challenge_sites:
             return CHALLENGE_TOPIC
-        return self.w.relics[self.w.site_relic[pos]][2]
+        return self.relic_topics[self.w.site_relic[pos]]
+
+    def final_topics(self):
+        """The topics this game's dig sites use (the final challenge mixes just these)."""
+        used = set(self.relic_topics)
+        return [t for t in (*TOPICS, *sorted(used - set(TOPICS))) if t in used]
 
     def site_id(self, pos):
         """("relic" | "challenge", index) for a dig site position."""
@@ -362,6 +393,7 @@ class Game:
         self.saves[self.w.key] = dict(
             level=self.level,
             found=self.found,
+            relic_topics=self.relic_topics,
             challenge_found=self.challenge_found,
             relic_stars=[[*self.site_id(p), n] for p, n in self.site_stars.items()],
             groves=sorted(self.groves_found),
@@ -409,6 +441,11 @@ class Game:
             if len(found) != len(w.relics) or len(challenge_found) != len(w.challenge_relics):
                 raise ValueError("save doesn't match this world")
             self.found, self.challenge_found = found, challenge_found
+            # a topic the game no longer knows (its bank was removed) falls back to the world's own for that site
+            saved = d.get("relic_topics")
+            if isinstance(saved, list) and len(saved) == len(w.relics):
+                self.relic_topics = [t if t in TOPIC_INFO and t != CHALLENGE_TOPIC else w.relics[i][2]
+                                     for i, t in enumerate(saved)]
             self.groves_found = set(d["groves"]) & set(w.groves)
             self.has_map = bool(d["has_map"])
             self.stars, self.answered, self.right_first = d["stars"], d["answered"], d["right_first"]
@@ -855,7 +892,7 @@ class Game:
         action = self.clicked_button(e)
         if e.type == pygame.KEYDOWN:
             action = {pygame.K_ESCAPE: "back", pygame.K_r: "rename", pygame.K_l: "lock",
-                      pygame.K_d: "delete"}.get(e.key, action)
+                      pygame.K_t: "topics", pygame.K_d: "delete"}.get(e.key, action)
         if action != "delete":
             self.confirm_delete = False
         if action == "back":
@@ -863,6 +900,9 @@ class Game:
             self.scene = "grownup"
         elif action == "rename":
             self.open_form(p)
+        elif action == "topics":
+            sound.play("click")
+            self.topics_cursor, self.topics_msg, self.scene = 0, "", "topics"
         elif action == "lock":
             order = [None, *profiles.RANKS]
             p["rank_lock"] = order[(order.index(p["rank_lock"]) + 1) % len(order)]
@@ -893,25 +933,98 @@ class Game:
             draw_text(s, line, 30, WHITE, (140, 214 + i * 36))
         draw_text(s, "By topic", 30, GOLD, (600, 150))
         draw_text(s, "answered   1st try", 24, (200, 220, 255), (1150, 154), "topright")
-        topics = [t for t in (*TOPICS, CHALLENGE_TOPIC) if t in st["topics"]]
+        known = [*TOPICS, *(t for t in LIBRARY.topics if t not in TOPICS and t in TOPIC_INFO), CHALLENGE_TOPIC]
+        topics = [t for t in known if t in st["topics"]][:11]
         for i, t in enumerate(topics):
             done, first = st["topics"][t]
             y = 186 + i * 34
             pygame.draw.rect(s, TOPIC_COLOR[t], (600, y + 6, 14, 14))
-            draw_text(s, TOPIC_INFO[t][0], 26, WHITE, (622, y + 2))
+            size = fit_size(TOPIC_INFO[t][0], 370, (26, 22, 18, 15))
+            draw_text(s, TOPIC_INFO[t][0], size, WHITE, (622, y + 2 + (26 - size) // 2))
             draw_text(s, f"{done}        {round(100 * first / done) if done else 0}%", 26, WHITE,
                       (1150, y + 2), "topright")
         if not topics:
             draw_text(s, "No questions answered yet.", 26, (200, 220, 255), (600, 190))
         lock = {None: "ANY RANK", 1: "EXPLORER ONLY", 2: "EXPERT ONLY"}[p["rank_lock"]]
-        self.button((130, 590, 230, 64), "RENAME  (R)", (120, 210, 255), "rename", 30)
-        self.button((380, 590, 330, 64), f"RANK: {lock}  (L)", (255, 238, 150), "lock", 28)
-        self.button((730, 590, 230, 64), "REALLY DELETE?" if self.confirm_delete else "DELETE  (D)",
-                    (255, 110, 90), "delete", 28)
-        self.button((980, 590, 170, 64), "BACK", (200, 190, 220), "back", 30)
+        self.button((100, 590, 200, 64), "RENAME  (R)", (120, 210, 255), "rename", 28)
+        self.button((315, 590, 200, 64), "TOPICS  (T)", (150, 235, 160), "topics", 28)
+        self.button((530, 590, 300, 64), f"RANK: {lock}  (L)", (255, 238, 150), "lock", 24)
+        self.button((845, 590, 215, 64), "REALLY DELETE?" if self.confirm_delete else "DELETE  (D)",
+                    (255, 110, 90), "delete", 24)
+        self.button((1075, 590, 105, 64), "BACK", (200, 190, 220), "back", 28)
         if self.confirm_delete:
             draw_text(s, f"This removes {p['name']} and all their saved games. Press DELETE again to be sure.",
                       26, GOLD, (W // 2, 682), "center", shadow=INK)
+
+    # ---------------------------------------------------------- topics
+    TOPIC_ROWS = 8          # per column; two columns, so up to 16 topics fit
+
+    def topic_rows(self):
+        return topic_choices()[:2 * self.TOPIC_ROWS]
+
+    def toggle_topic_row(self, topic):
+        p = self.chosen
+        new = toggle_topic(p["topics"], topic)
+        if new is None:
+            sound.play("bump")
+            self.topics_msg = "At least one topic has to stay on."
+            return
+        p["topics"], self.topics_msg = new, ""
+        self.store.save(p)
+        sound.play("click")
+
+    def event_topics(self, e):
+        rows = self.topic_rows()
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            n, per = len(rows), self.TOPIC_ROWS
+            if e.key == pygame.K_ESCAPE:
+                action = "back"
+            elif e.key == pygame.K_UP:
+                self.topics_cursor = (self.topics_cursor - 1) % n
+            elif e.key == pygame.K_DOWN:
+                self.topics_cursor = (self.topics_cursor + 1) % n
+            elif e.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.topics_cursor = (self.topics_cursor + (per if e.key == pygame.K_RIGHT else -per)) % n \
+                    if n > per else self.topics_cursor
+            elif e.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                action = ("topic", rows[self.topics_cursor])
+            elif e.key == pygame.K_a:
+                action = "all"
+        if action == "back":
+            sound.play("click")
+            self.scene = "explorer"
+        elif action == "all":
+            self.chosen["topics"], self.topics_msg = None, ""    # None = every built-in topic, no custom ones
+            self.store.save(self.chosen)
+            sound.play("click")
+        elif isinstance(action, tuple) and action[0] == "topic":
+            self.topics_cursor = rows.index(action[1])
+            self.toggle_topic_row(action[1])
+
+    def draw_topics(self):
+        s, p = self.screen, self.chosen
+        self.draw_backdrop("TOPICS")
+        chunky_box(s, (60, 96, 1160, 484), (40, 30, 80))
+        on = enabled_topics(p["topics"])
+        for i, topic in enumerate(self.topic_rows()):
+            col, row = divmod(i, self.TOPIC_ROWS)
+            r = pygame.Rect(84 + col * 570, 108 + row * 56, 550, 48)
+            chunky_box(s, r, (70, 55, 120) if topic in on else (25, 20, 45),
+                       border=GOLD if i == self.topics_cursor else INK, b=3)
+            pygame.draw.rect(s, TOPIC_COLOR[topic], (r.x + 14, r.y + 15, 18, 18))
+            name = TOPIC_INFO[topic][0] + ("" if topic in TOPICS else "  (custom)")
+            size = fit_size(name, r.width - 46 - 80)
+            draw_text(s, name, size, WHITE if topic in on else (130, 120, 170), (r.x + 46, r.y + 9 + (28 - size) // 2))
+            draw_text(s, "ON" if topic in on else "OFF", 28, (150, 235, 160) if topic in on else (255, 130, 110),
+                      (r.right - 16, r.y + 9), "topright")
+            self.buttons.append((r, ("topic", topic)))
+        self.button((100, 590, 260, 64), "BUILT-INS  (A)", (150, 235, 160), "all", 28)
+        self.button((1030, 590, 150, 64), "DONE", (200, 190, 220), "back", 30)
+        note = self.topics_msg or f"{p['name']}'s NEW games use the topics that are ON. Games already started keep theirs."
+        draw_text(s, note, 24, GOLD if self.topics_msg else (200, 220, 255), (W // 2, 676), "center", shadow=INK)
+        if len(topic_choices()) > len(self.topic_rows()):
+            draw_text(s, "More topics than fit: only the first 16 are listed.", 22, GOLD, (W // 2, 700), "center", shadow=INK)
 
     # ----------------------------------------------------------- title
     @property
@@ -927,6 +1040,7 @@ class Game:
         self.store.save(self.profile)
         self.lay_out(random.getrandbits(32))   # a brand-new map every game
         self.reset()
+        self.relic_topics = assign_topics(enabled_topics(self.profile["topics"]), len(self.w.relics))
         self.scene = "map"
 
     def event_title(self, e):
@@ -1024,8 +1138,9 @@ class Game:
         self.explorer_badge(self.profile, (16, 16))
         draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S   Quit: Q", 26,
                   (200, 220, 255), (W // 2, 620), "center")
-        draw_text(self.screen, "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "") for t in TOPICS),
-                  26, WHITE, (W // 2, 660), "center", shadow=INK)
+        names = "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "")
+                             for t in enabled_topics(self.profile["topics"]))
+        draw_text(self.screen, names, fit_size(names, W - 60, (26, 22, 18, 15)), WHITE, (W // 2, 660), "center", shadow=INK)
 
     def quit(self):
         self.autosave()
@@ -1173,7 +1288,7 @@ class Game:
             self.scene = "challenge"
         elif ch == "G":
             sound.play("dig")
-            self.challenge = Challenge(None, self.level, FINAL_QUESTIONS)
+            self.challenge = Challenge(None, self.level, FINAL_QUESTIONS, topics=self.final_topics())
             self.scene = "challenge"
         if progressed:
             self.save_game()
@@ -1404,22 +1519,26 @@ class Game:
             big = pygame.transform.scale_by(img, 3)
             x = 12 + i * 44
             chunky_box(s, (x, 10, 42, 58), (70, 55, 120) if self.found[i] else (25, 20, 45),
-                       border=TOPIC_COLOR[self.w.relics[i][2]])
+                       border=TOPIC_COLOR[self.relic_topics[i]])
             if self.found[i]:
                 s.blit(big, big.get_rect(center=(x + 21, 39)))
             else:
                 draw_text(s, "?", 32, (90, 80, 140), (x + 21, 39), "center")
-        legend = [("Division", "division"), ("Perimeter", "perimeter"), ("Area", "area"),
-                  ("Radius", "radius"), ("Units", "units"), ("Equations", "equations"),
-                  ("Factors", "factors")]
-        x = 12 + len(self.relic_imgs) * 44 + 8
-        for col in range(4):             # 4 columns, each as wide as its longest name
-            names = legend[col::4]
+        legend = [(short_name(t), t) for t in self.final_topics()]
+        x0 = 12 + len(self.relic_imgs) * 44 + 8
+        ncols = max(4, -(-len(legend) // 2))              # 2 rows, each column as wide as its longest name
+        columns = [c for c in (legend[col::ncols] for col in range(ncols)) if c]
+        for size in (22, 18, 15):                          # shrink until it clears the star counter
+            widths = [16 + max(render(n, size, WHITE).get_width() for n, _ in c) + 10 for c in columns]
+            if x0 + sum(widths) <= 1016:
+                break
+        x = x0
+        for names, width in zip(columns, widths):
             for row, (name, topic) in enumerate(names):
                 y = 14 + row * 30
                 pygame.draw.rect(s, TOPIC_COLOR[topic], (x, y + 4, 12, 12))
-                draw_text(s, name, 22, WHITE, (x + 16, y + 1))
-            x += 16 + max(render(n, 22, WHITE).get_width() for n, _ in names) + 10
+                draw_text(s, name, size, WHITE, (x + 16, y + 1 + (22 - size) // 2))
+            x += width
         s.blit(pygame.transform.scale_by(self.star, 3), (1022, 8))
         draw_text(s, f"x {self.stars}", 34, WHITE, (1064, 12))
         s.blit(pygame.transform.scale_by(self.grove_icon, 3), (1026, 46))
@@ -1618,8 +1737,11 @@ class Game:
 
         s = self.screen
         title = TOPIC_INFO[q.topic][0].upper() if ch.topic else f"{self.w.goal.upper()} FINAL CHALLENGE"
-        draw_text(s, ("DIG SITE: " if ch.topic else "") + title, 30, INK, (24, 34), "midleft", px=2)
-        draw_text(s, f"Question {ch.i + 1} of {len(ch.questions)}", 36, INK, (W - 24, 34), "midright")
+        counter = f"Question {ch.i + 1} of {len(ch.questions)}"
+        heading = ("DIG SITE: " if ch.topic else "") + title
+        room = W - 48 - render(counter, 36, INK).get_width() - 30
+        draw_text(s, heading, fit_size(heading, room, (30, 26, 22, 18), px=2), INK, (24, 34), "midleft", px=2)
+        draw_text(s, counter, 36, INK, (W - 24, 34), "midright")
         for lab in labels:
             draw_text(s, lab["text"], lab["size"], lab["color"], lab["pos"], lab["anchor"])
 
@@ -1749,7 +1871,7 @@ class Game:
             name, topic, img = self.w.challenge_relics[idx][1], CHALLENGE_TOPIC, self.challenge_imgs[idx]
             site = next(p for p, i in self.w.challenge_sites.items() if i == idx)
         else:
-            _, name, topic = self.w.relics[idx]
+            name, topic = self.w.relics[idx][1], self.relic_topics[idx]
             img = self.relic_imgs[idx]
             site = next(p for p, i in self.w.site_relic.items() if i == idx)
         self.draw_rays(160, 80, [TOPIC_COLOR[topic], (255, 245, 180)])

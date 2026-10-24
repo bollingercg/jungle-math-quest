@@ -895,7 +895,8 @@ def build_question(topic, item):
         answer, kind, shown = _list_set(ans), "list", ans
         if not answer:
             raise ValueError("a list answer needs at least one number")
-    text = item.tablet or (_tablet_text(item.category, item.prompt) if item.category in _TABLET_CATEGORIES else "")
+    legacy = topic == "factors" and item.category in _TABLET_CATEGORIES   # tablet words for the factors bank's categories
+    text = item.tablet or (_tablet_text(item.category, item.prompt) if legacy else "")
     return Question(topic, item.prompt, answer, "", item.hint,
                     item.explain or f"The answer is {shown or answer}.",
                     {"kind": "tablet", "text": text} if text else {}, kind, choices, shown)
@@ -944,6 +945,7 @@ def check(q, text):
         return None if got is None else got == q.answer
     if q.kind == "list":
         return _list_set(text) == q.answer if _nums(text) else None
+    text = text.replace(",", "")        # 26,539 and 26539 are the same answer
     return int(text) == q.answer if text.isdigit() else None
 
 
@@ -974,14 +976,49 @@ for _topic, _bank in LIBRARY.topics.items():
             TOPIC_INFO[_topic] = (_bank.name, _bank.tip)   # PR 3 puts custom topics on the map
 
 
-def make_questions(topic, level, n, rng=random):
-    """n distinct questions. topic=None mixes all topics (the final temple challenge).
+def topic_choices():
+    """Every topic a grown-up can turn on: the built-in ones, then any custom topics from problem-banks/."""
+    return [*TOPICS, *(t for t, b in LIBRARY.topics.items() if not b.builtin and b.entries)]
+
+
+def enabled_topics(saved):
+    """The topics a game may use, from an explorer's saved choice (None = every built-in topic).
+
+    Unknown ids (a bank file was removed) are dropped, built-in topics come first in their usual order,
+    and an empty result falls back to every built-in topic.
+    """
+    if not isinstance(saved, (list, tuple)):
+        return list(TOPICS)
+    return [t for t in topic_choices() if t in saved] or list(TOPICS)
+
+
+def toggle_topic(saved, topic):
+    """The explorer's topics after switching `topic` on or off, or None if that isn't allowed
+    (not a choosable topic, or it would leave no topic on)."""
+    if topic not in topic_choices():
+        return None
+    current = enabled_topics(saved)
+    new = [t for t in current if t != topic] if topic in current else [t for t in topic_choices() if t in (*current, topic)]
+    return new or None
+
+
+def assign_topics(topics, n, rng=random):
+    """A topic for each of n dig sites, as even as possible (counts differ by at most 1)."""
+    order = rng.sample(list(topics), len(topics))   # shuffled, so the extra sites don't always go to the same topics
+    sites = [order[i % len(order)] for i in range(n)]
+    rng.shuffle(sites)
+    return sites
+
+
+def make_questions(topic, level, n, rng=random, topics=None):
+    """n distinct questions. topic=None mixes `topics` (default: all built-in), the final temple challenge.
 
     A generator may return a list of linked questions (Part A, Part B); they stay together.
     """
     groups, seen = [], set()
     count = attempts = 0
-    order = rng.sample(TOPICS, len(TOPICS))  # which topics a short final challenge gets
+    topics = list(topics or TOPICS)
+    order = rng.sample(topics, len(topics))  # which topics a short final challenge gets
     while count < n:
         t = topic or order[len(groups) % len(order)]
         made = GENERATORS[t](level, rng)

@@ -120,3 +120,17 @@ def test_relic_and_win_stats():
     profiles.record_relic(p, challenge=True)
     profiles.record_win(p)
     assert (p["stats"]["relics"], p["stats"]["challenge_relics"], p["stats"]["wins"]) == (1, 1, 1)
+
+
+def test_new_profile_uses_the_default_topics_until_a_grown_up_changes_them(tmp_path):
+    store = Store(tmp_path)
+    p = store.create("Mia")
+    assert p["topics"] is None
+    p["topics"] = ["area", "zoo"]
+    store.save(p)
+    assert store.load()[0]["topics"] == ["area", "zoo"]
+
+
+def test_bad_topics_field_falls_back_to_default(tmp_path):
+    for junk in ("area", 5, {"a": 1}, ["area", 3]):
+        assert profiles._clean({"name": "X", "topics": junk}, "p-0001")["topics"] is None
