@@ -233,7 +233,7 @@ own list, and new explorers start with the built-in topics. A new game spreads
 its 14 relics evenly across the topics that are on, and the final challenge
 mixes just those. The game remembers each dig site's topic, so changing the list
 affects new games only. With more than 16 topics the screen has pages (the PAGE buttons, or
-Page Up and Page Down). `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` in
+Page Up and Page Down). `rounding.md`, `place-value-millions.md` and `multiply-divide-tens-hundreds-thousands.md` in
 `problem-banks/` are ready-made custom topics.
 
 ## Files
@@ -248,7 +248,7 @@ Page Up and Page Down). `rounding.md` and `multiply-divide-tens-hundreds-thousan
 - `banks.py` – loads `problem-banks/*.md`: fixed problems and templates with number slots
 - `make_template.py` – optional: drafts a problem bank with Claude
 - `problem-banks/` – problem files. `factors.md` is the Factors & Multiples bank,
-  `factors-templates.md` shows templates, `rounding.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
+  `factors-templates.md` shows templates, `rounding.md`, `place-value-millions.md` and `multiply-divide-tens-hundreds-thousands.md` are custom topics; `*.draft.md` files are ignored
 - `diagrams.py` – pixel diagrams for each question type
 - `art.py` – jungle sprites and tiles, plus shared lighting, drawn in code
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost

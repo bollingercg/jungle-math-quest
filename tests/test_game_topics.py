@@ -262,3 +262,21 @@ def test_every_topic_is_on_some_page_exactly_once(g, monkeypatch):
         g.draw_topics()
         seen += [a[1] for _, a in g.buttons if isinstance(a, tuple)]
     assert seen == questions.topic_choices()
+
+
+def test_a_seven_digit_answer_can_be_typed_and_drawn(g):
+    import game
+    import pygame
+    g.challenge = game.Challenge(None, 1, 1)
+    g.challenge.questions = [questions.Question("area", "Round 8,765,432 to the nearest million.", 9000000)]
+    g.challenge.i = 0
+    g.scene = "challenge"
+    for digit in "9000000":
+        g.event_challenge(pygame.event.Event(pygame.KEYDOWN, key=ord(digit), unicode=digit))
+    assert g.challenge.input == "9000000"
+    for digit in "123456":                                # an 8-digit answer is the most it takes
+        g.event_challenge(pygame.event.Event(pygame.KEYDOWN, key=ord(digit), unicode=digit))
+    assert len(g.challenge.input) == 8
+    g.draw()
+    g.event_challenge(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r"))
+    assert g.challenge.state in ("ask", "reveal", "right")

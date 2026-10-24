@@ -283,3 +283,50 @@ def test_only_proper_thousands_commas_are_accepted():
     for odd in ("2,6", "1,2,3", "26,5", "26,5390", ",539", "26,", "12,34"):
         assert questions.check(q, odd) is None, odd                   # unreadable: try again, no penalty
     assert questions.check(questions.Question("x", "?", 123), "1,2,3") is None
+
+
+ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                                   "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+TENS = {w: 10 * i for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()) if i > 1}
+
+
+def number_from_words(text):
+    """An independent reader for the English that words() writes, to check it against."""
+    value, current = 0, 0
+    for word in text.replace(",", " ").replace("-", " ").split():
+        if word in ONES:
+            current += ONES[word]
+        elif word in TENS:
+            current += TENS[word]
+        elif word == "hundred":
+            current *= 100
+        elif word == "thousand":
+            value, current = value + current * 1000, 0
+        elif word == "million":
+            value, current = value + current * 1000000, 0
+        else:
+            raise AssertionError(word)
+    return value + current
+
+
+def test_words_writes_numbers_in_english():
+    w = lambda n: banks.FUNCS["words"](n)
+    assert w(0) == "zero" and w(7) == "seven" and w(12) == "twelve" and w(40) == "forty" and w(45) == "forty-five"
+    assert w(100) == "one hundred" and w(208) == "two hundred eight"
+    assert w(312045) == "three hundred twelve thousand, forty-five"
+    assert w(600502) == "six hundred thousand, five hundred two"
+    assert w(2400000) == "two million, four hundred thousand"
+    assert w(1000000) == "one million" and w(9999999) == "nine million, nine hundred ninety-nine thousand, " \
+                                                          "nine hundred ninety-nine"
+
+
+def test_words_round_trips_for_many_numbers():
+    rng = random.Random(1)
+    for n in [*range(0, 1200), *(rng.randint(0, 9999999) for _ in range(3000)), 10 ** 6, 10 ** 9 - 1]:
+        assert number_from_words(banks.FUNCS["words"](n)) == n, n
+
+
+def test_words_only_takes_whole_numbers_in_range():
+    for bad in (-1, 10 ** 9, True):
+        with pytest.raises(BankError):
+            banks.evaluate(banks.compile_expr("words(x)"), {"x": bad})

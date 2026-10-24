@@ -101,6 +101,32 @@ def _classify(n):
     return "neither" if n < 2 else "prime" if _is_prime(n) else "composite"
 
 
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+         "fifteen sixteen seventeen eighteen nineteen").split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _below_thousand(n):
+    words = []
+    if n >= 100:
+        words.append(f"{_ONES[n // 100]} hundred")
+        n %= 100
+    if n >= 20:
+        words.append(_TENS[n // 10] + (f"-{_ONES[n % 10]}" if n % 10 else ""))
+    elif n or not words:
+        words.append(_ONES[n])
+    return " ".join(words)
+
+
+def _words(n):
+    """12045 -> 'twelve thousand, forty-five' (whole numbers below a billion)."""
+    _small(n, top=10 ** 9 - 1)
+    if n == 0:
+        return "zero"
+    groups = ((n // 10 ** 6, " million"), (n // 1000 % 1000, " thousand"), (n % 1000, ""))
+    return ", ".join(_below_thousand(v) + name for v, name in groups if v)
+
+
 def _lcm(a, b):
     return a * b // math.gcd(a, b)
 
@@ -114,6 +140,7 @@ FUNCS = {
     "keep_factors": lambda n, xs: [x for x in xs if x and n % x == 0],
     "keep_multiples": lambda n, xs: [x for x in xs if n and x % n == 0],
     "primes_between": lambda a, b: [n for n in range(a, _small(b)[0] + 1) if _is_prime(n)],
+    "words": _words,
     "is_prime": _is_prime,
     "classify": _classify,
     "gcd": math.gcd,
