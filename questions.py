@@ -5,10 +5,11 @@ multiples questions can also be a list of numbers, a list of factor pairs, or
 a choice (yes / no, prime / composite / neither): see Question.kind.
 Level 1 = Explorer (easier), level 2 = Expert (harder).
 """
-import os
 import random
 import re
 from dataclasses import dataclass, field
+
+import banks
 
 
 @dataclass
@@ -831,13 +832,13 @@ def equations(level, rng=random):
     )
 
 
-# ----------------------------------------------------- factors & multiples
-# The problems live in factors-multiples-problems.md, so new ones can be added there.
-BANK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factors-multiples-problems.md")
-# The bigger numbers and trickier lists are for Expert rank only.
-EXPERT_ONLY = {"fac-04", "fac-05", "pair-03", "mul-03", "pc-04", "pc-05", "com-02", "word-02", "word-04"}
+# ------------------------------------------------- problem banks (problem-banks/*.md)
+# Factors & multiples live entirely in problem-banks/factors.md; other banks add to a topic
+# or make a new one (see banks.py).
 CHOICES = {"yes_no": ("yes", "no"), "prime_composite": ("prime", "composite", "neither")}
 _PAIR = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.I)
+_TABLET_CATEGORIES = {"factors_list", "factor_pairs", "is_factor", "is_multiple", "multiples_list",
+                      "prime_composite", "common", "word_problem"}
 
 
 def _nums(text):
@@ -877,50 +878,59 @@ def _tablet_text(cat, q):
     return "Factor or multiple?"
 
 
-def load_bank(path=BANK_FILE):
-    """Parse the problem bank: '### id' headings, each followed by '- key: value' lines."""
-    problems, cur = [], None
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("### "):
-                cur = {"id": line[4:].strip()}
-                problems.append(cur)
-            elif cur is not None and line.startswith("- ") and ":" in line:
-                key, value = line[2:].split(":", 1)
-                cur[key.strip()] = value.strip()
-            elif line.startswith("## "):
-                cur = None
-    bank = []
-    for p in problems:
-        kind, ans, shown, choices = p["answer_type"], p["answer"], "", ()
-        if kind == "number":
-            answer, kind = int(ans.replace(",", "")), "number"
-        elif kind in CHOICES:
-            answer, choices, kind, shown = ans.lower(), CHOICES[kind], "choice", ans.upper()
-        elif kind == "pairs":
-            answer, shown = _pair_set(ans), ans
-        else:
-            answer, kind, shown = _list_set(ans), "list", ans
-        bank.append((p["id"], Question(
-            "factors", p["question"], answer, "", p.get("hint", ""),
-            p.get("explain") or f"The answer is {shown or answer}.",
-            {"kind": "tablet", "text": _tablet_text(p["category"], p["question"])},
-            kind, choices, shown)))
-    return bank
+def build_question(topic, item):
+    """A banks.Item -> a Question. Raises if the answer can't be read in its answer_type."""
+    kind, ans, shown, choices = item.answer_type, item.answer, "", ()
+    if kind == "number":
+        answer = int(ans.replace(",", ""))
+    elif kind in CHOICES:
+        answer, choices, kind, shown = ans.lower(), CHOICES[kind], "choice", ans.upper()
+        if answer not in choices:
+            raise ValueError(f"'{ans}' isn't one of {', '.join(choices)}")
+    elif kind == "pairs":
+        answer, shown = _pair_set(ans), ans
+        if answer is None:
+            raise ValueError(f"can't read '{ans}' as pairs like 4 × 5")
+    else:
+        answer, kind, shown = _list_set(ans), "list", ans
+        if not answer:
+            raise ValueError("a list answer needs at least one number")
+    text = item.tablet or (_tablet_text(item.category, item.prompt) if item.category in _TABLET_CATEGORIES else "")
+    return Question(topic, item.prompt, answer, "", item.hint,
+                    item.explain or f"The answer is {shown or answer}.",
+                    {"kind": "tablet", "text": text} if text else {}, kind, choices, shown)
 
 
-BANK = load_bank()
-_decks = {}
+BUILTIN_TOPICS = (*TOPICS, CHALLENGE_TOPIC)
+LIBRARY = banks.load(builtin_topics=BUILTIN_TOPICS, words={"name": NAMES, "item": ITEMS, "group": GROUPS},
+                     build=build_question)
 
 
-def factors(level, rng=random):
-    """Deal from a shuffled deck so problems don't repeat until they've all been seen."""
-    deck = _decks.get(level)
-    if not deck:
-        deck = _decks[level] = [q for pid, q in BANK if level == 2 or pid not in EXPERT_ONLY]
-        rng.shuffle(deck)
-    return deck.pop()
+def _from_bank(topic, level, rng):
+    """The next banked problem as a Question (or [Part A, Part B]), or None if the bank has none for this rank."""
+    items = LIBRARY.deal(topic, level, rng) if topic in LIBRARY else None
+    if not items:
+        return None
+    qs = [build_question(topic, it) for it in items]
+    return qs if len(qs) > 1 else qs[0]
+
+
+def _banked(topic, builtin):
+    """A generator that mixes the topic's bank with its built-in generator 50 / 50 (or uses only the bank for `mode: replace`)."""
+    def generate(level, rng=random):
+        use_bank = topic in LIBRARY and (builtin is None or LIBRARY.topics[topic].mode == "replace"
+                                         or rng.random() < 0.5)
+        return (use_bank and _from_bank(topic, level, rng)) or builtin(level, rng)
+    return generate
+
+
+def _times_fallback(level, rng=random):
+    """Only used if factors.md is missing or has nothing for this rank."""
+    n = rng.randint(3, 9 if level == 1 else 12)
+    return Question("factors", f"List the first five multiples of {n}.", frozenset(n * i for i in range(1, 6)),
+                    hint=f"Skip-count by {n}.", explain=f"{n}, {2 * n}, {3 * n}, {4 * n}, {5 * n}.",
+                    diagram={"kind": "tablet", "text": f"{n}, {2 * n}, ..."}, kind="list",
+                    shown=", ".join(str(n * i) for i in range(1, 6)))
 
 
 def check(q, text):
@@ -956,7 +966,12 @@ def feedback(q, text):
 
 
 GENERATORS = {"division": division, "perimeter": perimeter, "area": area, "radius": radius,
-              "units": units, "equations": equations, "factors": factors, "remainders": remainders}
+              "units": units, "equations": equations, "factors": _times_fallback, "remainders": remainders}
+for _topic, _bank in LIBRARY.topics.items():
+    if _bank.entries:
+        GENERATORS[_topic] = _banked(_topic, GENERATORS.get(_topic))
+        if not _bank.builtin:
+            TOPIC_INFO[_topic] = (_bank.name, _bank.tip)   # PR 3 puts custom topics on the map
 
 
 def make_questions(topic, level, n, rng=random):
@@ -983,3 +998,31 @@ def make_questions(topic, level, n, rng=random):
     if topic is None:
         rng.shuffle(groups)
     return [q for g in groups for q in g]
+
+
+def check_banks(rng=random.Random(0)):
+    """./run.sh --check-banks: list what loaded, five samples of every template, and what was skipped."""
+    for topic, bank in LIBRARY.topics.items():
+        kind = "built-in topic" if bank.builtin else f"new topic '{bank.name}'"
+        print(f"\n== {topic} ({kind}, mode: {bank.mode}, {len(bank.entries)} problems)")
+        for entry in bank.entries:
+            if entry.fixed:
+                print(f"  {entry.id}: fixed problem" + (" (Expert only)" if entry.expert_only else ""))
+                continue
+            print(f"  {entry.id}: template" + (" (Expert only)" if entry.expert_only else ""))
+            for level in (1, 1, 1, 2, 2) if not entry.expert_only else (2, 2, 2, 2, 2):
+                items = entry.make(level, rng)
+                print(f"    [{'Explorer' if level == 1 else 'Expert'}] " + "  //  ".join(
+                    f"{it.prompt}  ->  {it.answer}" for it in items))
+    if LIBRARY.errors:
+        print(f"\n{len(LIBRARY.errors)} skipped:")
+        for err in LIBRARY.errors:
+            print(f"  {err}")
+    else:
+        print("\nAll problems loaded.")
+    return 1 if LIBRARY.errors else 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(check_banks() if "--check-banks" in sys.argv else print("usage: questions.py --check-banks"))
