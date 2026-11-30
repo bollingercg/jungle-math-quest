@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 STAGE=build/pygbag-app
 rm -rf "$STAGE" && mkdir -p "$STAGE"
 cp game.py art.py autumn.py camp.py lunar.py sky.py sound.py mapgen.py worlds.py diagrams.py \
-   questions.py banks.py profiles.py helptext.py "$STAGE"/
+   questions.py banks.py profiles.py helptext.py touch.py "$STAGE"/
 cp web/main.py "$STAGE"/main.py
 cp -r problem-banks "$STAGE"/problem-banks
 .venv/bin/python -m pygbag ${PYGBAG_FLAGS:-} --build "$STAGE"

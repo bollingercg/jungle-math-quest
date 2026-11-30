@@ -24,7 +24,11 @@ pygame-ce games to WebAssembly. This folder holds what that needs. It is a spike
 
 ## Known gaps
 
-- No keyboard on a tablet or phone, so the explorer can't walk; the game has no on-screen controls.
+- Touch controls (`touch.py`) appear after the first finger touch: a D-pad, tap-to-walk, buttons for the
+  map's keys, and a letter keyboard for names. Tested with synthetic touch events in desktop Chromium,
+  not yet on a real iPad or Chromebook.
+- pygbag sizes the canvas before the game picks its 1280 x 720 mode, so `game.py` sends one window
+  `resize` event on the first frame; without it the game is squeezed into a square.
 - Sound is built and runs without errors, but has not been heard in a real browser.
 - Quit and F11 (full screen) are untested in the browser.
 - The runtime is loaded from a third-party CDN, so the game needs that site to be up.

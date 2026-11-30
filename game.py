@@ -24,6 +24,7 @@ import lunar
 import profiles
 import sky
 import sound
+import touch
 from art import C, PAL, TILE, TOPIC_COLOR
 from questions import (CHALLENGE_TOPIC, LIBRARY, TOPIC_INFO, TOPICS, assign_topics, check, enabled_topics,
                        feedback, make_questions, toggle_topic, topic_choices)
@@ -282,6 +283,8 @@ class Game:
         self.chosen = None             # the explorer a grown-up is looking at
         self.confirm_delete = False    # DELETE pressed once: press again to be sure
         self.buttons = []
+        self.touch = False             # a finger has touched the screen: show the touch controls
+        self.path = []                 # tiles still to walk to, after tapping the map
         self._world_assets = {}
         self.saved_flash = 0.0         # seconds left to show "Game saved!"
         self.set_world(0)
@@ -345,9 +348,11 @@ class Game:
         self.px, self.py = w.start
         self.pos = [self.px * TILE, self.py * TILE]
         self.moving = None             # (from, to, progress)
+        self.path = []
         self.facing = 1
         self.walk = 0
-        self.bubble = (f"Hi! I'm {w.guide}! Walk to the X marks with the ARROW KEYS "
+        self.bubble = (f"Hi! I'm {w.guide}! Walk to the X marks with the "
+                       f"{'arrows, or tap where to go,' if self.touch else 'ARROW KEYS'} "
                        f"and dig up all {len(w.relics)} lost relics. Then the {w.goal} will open! "
                        f"Psst... {len(w.groves)} {w.secret}s hide under {w.secret_cover}. Find them all!")
         self.bubble_time = 9.0
@@ -530,7 +535,13 @@ class Game:
             for e in pygame.event.get():
                 if e.type == pygame.QUIT:
                     self.quit()
+                if e.type == pygame.FINGERDOWN or getattr(e, "touch", False):
+                    self.touch = True
+                    if e.type == pygame.FINGERDOWN:   # its mouse twin (touch=True) does the clicking
+                        continue
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
+                    if WEB:   # the browser handles full screen itself
+                        continue
                     pygame.display.toggle_fullscreen()
                     self.store.settings["fullscreen"] = not self.store.settings.get("fullscreen")
                     self.store.save_settings()
@@ -539,11 +550,7 @@ class Game:
                     self.toggle_treasure_map()
                     continue
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_s and not self.typing:
-                    on = sound.toggle_animals()
-                    self.store.settings["sound"] = on
-                    self.store.save_settings()
-                    if self.scene == "map":
-                        self.say(f"{self.w.animal_label} {'ON!' if on else 'OFF.'}", 2)
+                    self.toggle_sound()
                     continue
                 getattr(self, f"event_{self.scene}")(e)
             getattr(self, f"update_{self.scene}", lambda dt: None)(dt)
@@ -553,12 +560,22 @@ class Game:
             self.particles.update()
             self.draw()
             pygame.display.flip()
+            if WEB and self.t == dt:   # first frame: pygbag sized the canvas before set_mode, so size it again
+                import platform
+                platform.window.eval("window.dispatchEvent(new Event('resize'))")
             if WEB:      # spike: report the frame rate to the browser console every ~2 seconds
                 self.frames = getattr(self, "frames", 0) + 1
                 if self.frames % 120 == 0:
                     import platform
                     platform.window.console.log(f"FPS {self.clock.get_fps():.1f} scene={self.scene}")
             await asyncio.sleep(0)
+
+    def toggle_sound(self):
+        on = sound.toggle_animals()
+        self.store.settings["sound"] = on
+        self.store.save_settings()
+        if self.scene == "map":
+            self.say(f"{self.w.animal_label} {'ON!' if on else 'OFF.'}", 2)
 
     def toggle_treasure_map(self):
         if self.has_map:
@@ -593,7 +610,7 @@ class Game:
 
     def button(self, rect, label, fill, action, size=34, enabled=True):
         r = pygame.Rect(rect)
-        hover = enabled and r.collidepoint(pygame.mouse.get_pos())
+        hover = enabled and not self.touch and r.collidepoint(pygame.mouse.get_pos())   # no hover on a finger
         fill = fill if enabled else (150, 150, 170)
         chunky_box(self.screen, r.move(0, 4), INK)
         chunky_box(self.screen, r.move(0, -2 if hover else 0), fill, light=WHITE)
@@ -634,7 +651,7 @@ class Game:
 
     def draw_card(self, rect, item, selected):
         r = pygame.Rect(rect)
-        hover = r.collidepoint(pygame.mouse.get_pos())
+        hover = not self.touch and r.collidepoint(pygame.mouse.get_pos())
         if selected:
             chunky_box(self.screen, r.inflate(16, 16), GOLD, border=GOLD)
         chunky_box(self.screen, r.move(0, 4), INK)
@@ -724,7 +741,8 @@ class Game:
         self.draw_backdrop("WHO'S PLAYING?")
         self.draw_grid(self.profiles + ["new"])
         self.button((372, 580, 256, 64), "GROWN-UPS  (G)", (200, 190, 220), "grownups", 30)
-        self.button((652, 580, 256, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 30)
+        if not WEB:   # a browser tab can't quit itself
+            self.button((652, 580, 256, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 30)
         draw_text(self.screen, "Click your card, or pick it with the ARROW KEYS + ENTER.   N: new explorer", 26,
                   WHITE, (W // 2, 676), "center", shadow=INK)
 
@@ -734,7 +752,8 @@ class Game:
         sound.play("click")
         self.form = {"profile": p, "name": p["name"] if p else "", "error": "",
                      "avatar": profiles.AVATARS.index(p["avatar"]) if p else random.randrange(len(profiles.AVATARS)),
-                     "color": p["color"] if p else random.randrange(len(profiles.COLORS))}
+                     "color": p["color"] if p else random.randrange(len(profiles.COLORS)),
+                     "keyboard": self.touch and not p}   # the on-screen letter keyboard is open
         self.scene = "form"
 
     def event_form(self, e):
@@ -751,11 +770,21 @@ class Game:
                 action = ("avatar", (f["avatar"] + (1 if e.key == pygame.K_RIGHT else -1)) % len(profiles.AVATARS))
             elif e.key in (pygame.K_UP, pygame.K_DOWN):
                 action = ("color", (f["color"] + (1 if e.key == pygame.K_DOWN else -1)) % len(profiles.COLORS))
-            elif (e.unicode.isalnum() or e.unicode in " -'") and e.unicode.isprintable() \
-                    and len(f["name"]) < profiles.NAME_MAX and (f["name"] or e.unicode != " "):
-                f["name"] += e.unicode
-                f["error"] = ""
-        if isinstance(action, tuple):
+            else:
+                self.form_type(e.unicode)
+        if isinstance(action, tuple) and action[0] == "key":       # the on-screen keyboard
+            key = action[1]
+            if key == "del":
+                f["name"] = f["name"][:-1]
+            elif key == "ok":
+                f["keyboard"] = False
+            else:
+                self.form_type(touch.auto_case(f["name"], key))
+            sound.play("click")
+        elif action == "keyboard":
+            f["keyboard"] = True
+            sound.play("click")
+        elif isinstance(action, tuple):
             f[action[0]] = action[1]
             sound.play("click")
         elif action == "cancel":
@@ -778,6 +807,14 @@ class Game:
                 self.profiles = self.store.load()
                 self.choose(next(q for q in self.profiles if q["id"] == p["id"]))
 
+    def form_type(self, ch):
+        """Add a typed letter to the explorer's name, if it's allowed there."""
+        f = self.form
+        if (ch.isalnum() or ch in " -'") and ch.isprintable() and len(ch) == 1 \
+                and len(f["name"]) < profiles.NAME_MAX and (f["name"] or ch != " "):
+            f["name"] += ch
+            f["error"] = ""
+
     def draw_form(self):
         f = self.form
         self.draw_backdrop("CHANGE EXPLORER" if f["profile"] else "NEW EXPLORER")
@@ -789,6 +826,16 @@ class Game:
         draw_text(s, f["name"] + cursor, 48, INK, (264, 216), "midleft")
         if f["error"]:
             draw_text(s, f["error"], 28, (255, 120, 100), (240, 262))
+        if self.touch:
+            self.buttons.append((pygame.Rect(240, 180, 800, 72), "keyboard"))   # tap the name to type
+        if f["keyboard"]:
+            for rect, key in touch.keyboard((240, 296)):
+                label = {"del": "DEL", " ": "SPACE", "ok": "OK"}.get(key, touch.auto_case(f["name"], key))
+                fill = {"del": (255, 120, 120), "ok": (40, 235, 140)}.get(key, (255, 238, 150))
+                self.button(rect, label, fill, ("key", key), 30 if len(label) > 1 else 40)
+            self.button((380, 560, 240, 64), "DONE  (Enter)", (40, 235, 140), "done", 32)
+            self.button((660, 560, 240, 64), "CANCEL  (Esc)", (200, 190, 220), "cancel", 32)
+            return
         draw_text(s, "Your picture:  (LEFT / RIGHT)", 30, WHITE, (240, 300))
         for i, key in enumerate(profiles.AVATARS):
             r = pygame.Rect(240 + i * 67, 334, 60, 60)
@@ -799,6 +846,8 @@ class Game:
             s.blit(img, img.get_rect(center=r.center))
             self.buttons.append((r, ("avatar", i)))
         draw_text(s, "Your color:  (UP / DOWN)", 30, WHITE, (240, 420))
+        if self.touch:
+            draw_text(s, "Tap your name to type it.", 26, (200, 220, 255), (1040, 146), "topright")
         for i, col in enumerate(profiles.COLORS):
             r = pygame.Rect(240 + i * 100, 454, 84, 48)
             if i == f["color"]:
@@ -1244,7 +1293,7 @@ class Game:
             self.rank_buttons(294, 72, 22, 36)
         self.button((462, 530, 356, 56), "SWITCH EXPLORER  (Esc)", (200, 190, 220), "switch", 30)
         self.explorer_badge(self.profile, (16, 16))
-        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S   Quit: Q", 26,
+        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S" + ("" if WEB else "   Quit: Q"), 26,
                   (200, 220, 255), (W // 2, 620), "center")
         names = "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "")
                              for t in enabled_topics(self.profile["topics"]))
@@ -1252,20 +1301,62 @@ class Game:
 
     def quit(self):
         self.autosave()
+        if WEB:   # a web page can't close itself: go back to "Who's playing?" instead
+            if self.scene != "profiles":
+                self.to_profiles()
+            return
         pygame.quit()
         sys.exit()
 
     # ------------------------------------------------------------- map
     def event_map(self, e):
-        if e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
+        action = self.clicked_button(e)
+        if e.type == pygame.KEYDOWN:
+            action = {pygame.K_ESCAPE: "menu", pygame.K_w: "weather", pygame.K_t: "time"}.get(e.key)
+            if e.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
+                self.path = []             # the arrow keys take over from a tapped route
+        if action == "menu":
             self.autosave()
+            self.path = []
             self.scene = "title"
-        elif e.type == pygame.KEYDOWN and e.key == pygame.K_w:
+        elif action == "weather":
             self.sky.next_weather()
             sound.play("click")
-        elif e.type == pygame.KEYDOWN and e.key == pygame.K_t:
+        elif action == "time":
             self.sky.skip_time()
             sound.play("click")
+        elif action == "sound":
+            self.toggle_sound()
+        elif action == "map":
+            self.toggle_treasure_map()
+        elif action is None and e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+            if self.map_open:
+                self.map_open = False      # tap anywhere to put the treasure map away
+                sound.play("click")
+            elif e.pos[1] >= MAP_Y * SCALE:
+                self.walk_to(self.tile_at(e.pos))
+        # ("step", ...) from the D-pad is handled in update_map, so holding it keeps walking
+
+    def tile_at(self, pos):
+        """The map tile (x, y) under a screen position."""
+        cx, cy = (int(v) for v in self.camera_target())
+        return int((pos[0] / SCALE + cx) // TILE), int((pos[1] / SCALE - MAP_Y + cy) // TILE)
+
+    def walk_to(self, goal):
+        """Plan a route to a tapped tile. It goes around dig sites and the door, unless that's the goal."""
+        w = self.w
+
+        def can_end(x, y):
+            return 0 <= y < w.rows and 0 <= x < w.cols and (w.map[y][x] not in w.solid or w.map[y][x] == "G")
+
+        def can_pass(x, y):
+            ch = can_end(x, y) and w.map[y][x]
+            return bool(ch) and ch != "G" and not (ch in "D!" and not self.site_done((y, x)))
+
+        start = self.moving[1] if self.moving else (self.px, self.py)
+        self.path = touch.walk_path(start, goal, can_end, can_pass)
+        if not self.path and goal != start:
+            sound.play("bump")
 
     def update_map(self, dt):
         self.bubble_time -= dt
@@ -1295,6 +1386,13 @@ class Game:
         keys = pygame.key.get_pressed()
         dx = keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]
         dy = keys[pygame.K_DOWN] - keys[pygame.K_UP]
+        if not (dx or dy) and self.touch and pygame.mouse.get_pressed()[0]:
+            dx, dy = touch.dpad_dir(pygame.mouse.get_pos()) or (0, 0)    # holding a D-pad arrow
+        if dx or dy:
+            self.path = []
+        elif self.path:
+            tx, ty = self.path.pop(0)
+            dx, dy = tx - self.px, ty - self.py
         if dx:
             dy = 0
         if not (dx or dy):
@@ -1306,6 +1404,7 @@ class Game:
         if ch == "G" and self.gate_open:
             self.moving = ((self.px, self.py), (tx, ty), 0.0)
         elif ch == "G":
+            self.path = []
             if self.bubble_time < 0.5:
                 sound.play("bump")
                 found = sum(self.found)
@@ -1314,6 +1413,8 @@ class Game:
         elif ch not in self.w.solid:
             self.moving = ((self.px, self.py), (tx, ty), 0.0)
             self.walk += 1
+        else:
+            self.path = []
 
     def update_critters(self, dt):
         """Butterflies flutter about the jungle; autumn leaves drift down on the
@@ -1398,6 +1499,8 @@ class Game:
             sound.play("dig")
             self.challenge = Challenge(None, self.level, FINAL_QUESTIONS, topics=self.final_topics())
             self.scene = "challenge"
+        if self.scene != "map":
+            self.path = []             # a dig site or the door: stop here
         if progressed:
             self.save_game()
 
@@ -1511,16 +1614,41 @@ class Game:
             art.glow(low, lantern, 26, (255, 210, 140), night * 0.8)  # the explorer's lantern
         self.sky.draw_air(low)
         low.blit(self.vignette, (0, MAP_Y))
+        if self.path:                      # where a tapped route ends
+            gx, gy = self.path[-1]
+            if int(self.t * 4) % 2:
+                pygame.draw.rect(low, GOLD, (gx * TILE + ox, gy * TILE + oy, TILE, TILE), 1)
         low.set_clip(None)
         self.blit_low()
         self.draw_hud()
-        draw_text(self.screen, self.sky.label, 26, WHITE, (16, H - 12), "bottomleft", shadow=INK)
+        label_at = (24, touch.dpad()[0][0].top - 8) if self.touch else (16, H - 12)   # above the D-pad
+        draw_text(self.screen, self.sky.label, 26, WHITE, label_at, "bottomleft", shadow=INK)
         if self.saved_flash > 0:
             draw_text(self.screen, "Game saved!", 30, WHITE, (W - 20, H - 16), "bottomright", shadow=INK)
         if self.map_open:
             self.draw_treasure_map()
         if self.bubble_time > 0:
             self.draw_map_bubble(self.bubble)
+        if self.touch:
+            self.draw_touch_controls()
+
+    def draw_touch_controls(self):
+        """The D-pad, bottom left, and a column of buttons for the map's keyboard keys, right."""
+        s = self.screen
+        held = pygame.mouse.get_pressed()[0] and touch.dpad_dir(pygame.mouse.get_pos())
+        for rect, d in touch.dpad():
+            pane = pygame.Surface(rect.size, pygame.SRCALPHA)
+            pane.fill((255, 238, 150, 230) if d == held else (40, 30, 80, 150))
+            s.blit(pane, rect)
+            pygame.draw.rect(s, WHITE, rect, 3)
+            c = pygame.Vector2(rect.center)
+            tip, side = pygame.Vector2(d) * 24, pygame.Vector2(-d[1], d[0]) * 20
+            pygame.draw.polygon(s, INK if d == held else WHITE, [c + tip, c - tip * 0.6 + side, c - tip * 0.6 - side])
+            self.buttons.append((rect, ("step", d)))
+        actions = [("MENU", "menu")] + ([("MAP", "map")] if self.has_map else []) + \
+                  [("SOUND", "sound"), ("SKY", "weather"), ("TIME", "time")]
+        for k, (label, action) in enumerate(actions):
+            self.button((W - 112, 100 + k * 80, 96, 68), label, (200, 190, 220), action, 24)
 
     def draw_treasure_map(self):
         """Semi-transparent overview of the whole world, marking every relic still buried."""
@@ -1667,7 +1795,10 @@ class Game:
     def draw_map_bubble(self, text):
         s = self.screen
         top = self.pos[1] - self.camera_target()[1] >= VIEW_H / 2 - TILE / 2
-        box = pygame.Rect(140, 100 if top else H - 140, W - 280, 120)
+        left, right = (360, W - 128) if self.touch else (140, W - 140)   # clear of the touch controls
+        lines = len(wrap(text, 32, right - left - 48))
+        high = max(120, 36 + lines * (render("Ag", 32, INK).get_height() + 4))   # grows to fit the words
+        box = pygame.Rect(left, 100 if top else H - 20 - high, right - left, high)
         chunky_box(s, box, (255, 240, 195), light=WHITE)
         tk = pygame.transform.scale_by(self.guide, 5)
         s.blit(tk, (box.x - 70, box.y + 20))
