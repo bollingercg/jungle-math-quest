@@ -8,3 +8,6 @@ save.json.migrated
 *.tmp
 .pytest_cache/
 build/
+
+# Personal notes and reference copies, never committed
+local-notes/
