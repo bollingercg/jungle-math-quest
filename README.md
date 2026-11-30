@@ -113,6 +113,19 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
   ball and the occasional frog or songbird make the sound. Summer weather
   includes the odd thunderstorm. It uses no team, school or league names,
   colors or mascots, and nothing that belongs to a single sport.
+- **Transit City** – a busy, made-up city: blocks of buildings, roads with
+  dashed lines, crosswalks and bus stops, a canal with road bridges, and a
+  grand old train station (with a clock on its copper roof) to reach. Visit an
+  **airport apron** with parked planes and a control tower, a **train yard**
+  of platforms and waiting trains, a **bus depot**, and a **subway plaza** with
+  subway entrances, bike racks and a taxi stand. Conductor Coo, a pigeon in a
+  conductor's cap, guides you to 14 transit treasures (a brass token, a trolley
+  bell, a station clock, a signal lantern, pilot wings, a toy locomotive...)
+  that open the doors of the Grand Station. The secret groves are **secret
+  spots** hidden under highway overpasses, glass station roofs or park trees,
+  and the treasure chests are lost suitcases. Car horns, trolley bells, train
+  horns, jets, crosswalk beeps and cooing pigeons make the sound. It uses no
+  real city, transit agency, airline or station names, logos or maps.
 
 ## A new map every game
 
@@ -130,15 +143,16 @@ Two see-through layers of leaves hang between you and the ground; they slide
 past faster than the ground as you walk (the nearer layer fastest), so the
 forest feels deep.
 
-Each world also has its special areas: the Training Camp has a **cone course**,
+Each world also has its special areas: Transit City has an **airport apron**, a
+**train yard**, a **bus depot** and a **subway plaza**; the Training Camp has a **cone course**,
 a **tire run** and a **bleacher yard**; the Lunar Base has a **landing site**,
 a **solar farm**, a **rover depot** and a **crater floor**; the jungle has a reedy **marsh**
 with deep pools and a **ruined temple** full of broken pillars and stone idols;
 Autumn Hollow has a **corn maze**, a **graveyard** behind an iron fence (with
 its own friendly ghost), a **pumpkin patch** with a prize-winning giant
 pumpkin, and a hay-bale **farm**.
-Big clumps of leafy canopy (or crater shadow on the moon, or striped tents at
-camp) hide 8 secret groves: trails, dig sites and treasure
+Big clumps of leafy canopy (or crater shadow on the moon, striped tents at
+camp, or overpasses, station roofs and park trees in the city) hide 8 secret groves: trails, dig sites and treasure
 chests (+2 bonus stars) tucked under the leaves. Walk under the canopy and the
 leaves part so you can see. Watch for a golden glint through the leaves of a
 grove you haven't found yet. The leaf counter in the top bar tracks how many
@@ -229,7 +243,7 @@ Page Up and Page Down). `rounding.md`, `place-value-millions.md` and `multiply-d
 - `game.py` – game loop, map, challenge, and celebration screens
 - `profiles.py` – explorer profiles, their stats, the grown-up PIN and `settings.json`
 - `sky.py` – weather and the day / night cycle
-- `worlds.py` – the worlds (jungle, Autumn Hollow, the Lunar Base and the Training Camp): original hand-drawn maps, relics and flavor text
+- `worlds.py` – the worlds (jungle, Autumn Hollow, the Lunar Base, the Training Camp and Transit City): original hand-drawn maps, relics and flavor text
 - `mapgen.py` – draws a fresh random map for each new game
 - `questions.py` – question generators (easy to tweak number ranges here), the
   answer checker, and the glue that turns problem banks into questions
@@ -242,6 +256,7 @@ Page Up and Page Down). `rounding.md`, `place-value-millions.md` and `multiply-d
 - `autumn.py` – Autumn Hollow tiles, relics, owl guide and ghost
 - `lunar.py` – Lunar Base tiles, relics, robot guide and crater shadows
 - `camp.py` – Training Camp tiles, relics, tortoise coach and striped tents
+- `city.py` – Transit City tiles, relics, pigeon conductor and the overpass, glass-roof and park-tree covers
 - `sound.py` – synthesized chiptune sound effects and jungle animal calls
   (monkey, frog, parrot, toucan, songbird, elephant) and autumn critters
   (owl, crow, cricket, wolf, ghost, cat) that play every few seconds while you

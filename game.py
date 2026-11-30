@@ -1,11 +1,11 @@
 """Jungle Relic Quest - a pixel-art math adventure for 4th graders.
 
-Explore the jungle, spooky Autumn Hollow, the Lunar Base or the Training Camp
+Explore the jungle, spooky Autumn Hollow, the Lunar Base, the Training Camp or Transit City
 as an archaeologist, dig at the X marks, and answer math questions (division,
 perimeter, area, radius & diameter, measurement units, times-as-many &
 equations, factors & multiples) to unearth the lost relics.
 Find them all to open the Lost Temple (or the Old Hollow Manor, Moon Base
-Alpha or the Grand Stadium)!
+Alpha, the Grand Stadium or the Grand Station)!
 """
 import asyncio
 import math
@@ -18,6 +18,7 @@ import pygame
 import art
 import autumn
 import camp
+import city
 import diagrams
 import helptext
 import lunar
@@ -103,7 +104,7 @@ CRITTERS = {"butterflies": ([PAL["M"], PAL["Y"], PAL["C"], PAL["O"]], 7),
             "leaves": (autumn.FALLEN, 16),
             "dust": (lunar.DUST, 12)}
 GROVE_BURST = {"jungle": [PAL[c] for c in "GgYC"], "autumn": autumn.FALLEN, "lunar": lunar.DUST,
-               "camp": camp.CONFETTI}
+               "camp": camp.CONFETTI, "city": city.CONFETTI}
 RANK_NAMES = {1: "Explorer", 2: "Expert"}
 CARD_W, CARD_H, CARD_GAP = 280, 120, 20
 GRID_X, GRID_Y = (W - 4 * CARD_W - 3 * CARD_GAP) // 2, 150
@@ -325,7 +326,7 @@ class Game:
         w, A = self.w, self.w.art
         if seed != w.seed:
             w.generate(seed)
-        self.shading = art.map_shading(w.map, w.shadow, w.sun, walls=w.walls)
+        self.shading = art.map_shading(w.map, w.shadow, w.sun, trees=w.trees, walls=w.walls)
         self.canopies = {gid: A.canopy([(r, c) for r, row in enumerate(w.canopy)
                                         for c, ch in enumerate(row) if ch == gid], ord(gid))
                          for gid in w.groves}

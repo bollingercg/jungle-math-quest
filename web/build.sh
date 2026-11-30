@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build the browser version with pygbag into build/web (see web/README.md).
-# Stages only the game's own files so pygbag doesn't pack .venv, .git or anyone's profiles.
+# Set PYTHON to use another interpreter (CI does). Stages only the game's own files so pygbag doesn't pack .venv, .git or anyone's profiles.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 STAGE=build/pygbag-app
 rm -rf "$STAGE" && mkdir -p "$STAGE"
-cp game.py art.py autumn.py camp.py lunar.py sky.py sound.py mapgen.py worlds.py diagrams.py \
-   questions.py banks.py profiles.py helptext.py touch.py "$STAGE"/
+# Every top-level module, so a new one (a world, touch controls) can't be left out of the build.
+cp ./*.py "$STAGE"/
 cp web/main.py "$STAGE"/main.py
 cp -r problem-banks "$STAGE"/problem-banks
-.venv/bin/python -m pygbag ${PYGBAG_FLAGS:-} --build "$STAGE"
+"${PYTHON:-.venv/bin/python}" -m pygbag ${PYGBAG_FLAGS:-} --build "$STAGE"
 echo "built: $STAGE/build/web"

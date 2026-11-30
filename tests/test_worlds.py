@@ -19,7 +19,7 @@ import art
 import sound
 from worlds import WORLDS
 
-NEW_WORLDS = ["lunar", "camp"]
+NEW_WORLDS = ["lunar", "camp", "city"]
 SEEDS = range(8)
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,7 +28,11 @@ BRAND_WORDS = (
     "braves|hawks|falcons|atlanta united|dream|bulldogs?|yellow ?jackets?|panthers|eagles|emory|uga|"
     "georgia tech|georgia state|nfl|nba|mlb|mls|wnba|ncaa|olympics?|olympic|nike|adidas|gatorade|"
     "football|baseball|basketball|soccer|hockey|tennis|golf|volleyball|softball|lacrosse|rugby|"
-    "swimming|gymnastics|wrestling|boxing"
+    "swimming|gymnastics|wrestling|boxing|"
+    # real transit agencies, stations, airlines, ride apps and vehicle makers
+    "marta|hartsfield|peachtree|five points|amtrak|greyhound|megabus|uber|lyft|delta|southwest|jetblue|"
+    "american airlines|united airlines|boeing|airbus|cessna|mta|bart|septa|wmata|cta|tube|"
+    "grand central|penn station|union station|jfk|lax|o'?hare"
 )
 BRAND = re.compile(rf"\b({BRAND_WORDS})\b", re.IGNORECASE)
 
