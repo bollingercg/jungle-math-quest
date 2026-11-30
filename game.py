@@ -531,6 +531,8 @@ class Game:
                 if e.type == pygame.QUIT:
                     self.quit()
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
+                    if WEB:   # the browser handles full screen itself
+                        continue
                     pygame.display.toggle_fullscreen()
                     self.store.settings["fullscreen"] = not self.store.settings.get("fullscreen")
                     self.store.save_settings()
@@ -724,7 +726,8 @@ class Game:
         self.draw_backdrop("WHO'S PLAYING?")
         self.draw_grid(self.profiles + ["new"])
         self.button((372, 580, 256, 64), "GROWN-UPS  (G)", (200, 190, 220), "grownups", 30)
-        self.button((652, 580, 256, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 30)
+        if not WEB:   # a browser tab can't quit itself
+            self.button((652, 580, 256, 64), "QUIT  (Esc)", (200, 190, 220), "quit", 30)
         draw_text(self.screen, "Click your card, or pick it with the ARROW KEYS + ENTER.   N: new explorer", 26,
                   WHITE, (W // 2, 676), "center", shadow=INK)
 
@@ -1244,7 +1247,7 @@ class Game:
             self.rank_buttons(294, 72, 22, 36)
         self.button((462, 530, 356, 56), "SWITCH EXPLORER  (Esc)", (200, 190, 220), "switch", 30)
         self.explorer_badge(self.profile, (16, 16))
-        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S   Quit: Q", 26,
+        draw_text(self.screen, "World: LEFT / RIGHT   Answer: type numbers + ENTER   Sounds: S" + ("" if WEB else "   Quit: Q"), 26,
                   (200, 220, 255), (W // 2, 620), "center")
         names = "  *  ".join(TOPIC_INFO[t][0].replace("Times As Many & ", "")
                              for t in enabled_topics(self.profile["topics"]))
@@ -1252,6 +1255,10 @@ class Game:
 
     def quit(self):
         self.autosave()
+        if WEB:   # a web page can't close itself: go back to "Who's playing?" instead
+            if self.scene != "profiles":
+                self.to_profiles()
+            return
         pygame.quit()
         sys.exit()
 

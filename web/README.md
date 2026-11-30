@@ -1,17 +1,21 @@
-# Browser build (spike)
+# Browser build
 
 The game runs in a browser through [pygbag](https://github.com/pygame-web/pygbag), which compiles
-pygame-ce games to WebAssembly. This folder holds what that needs. It is a spike: see "Known gaps".
+pygame-ce games to WebAssembly. This folder holds what that needs. See "Known gaps".
+
+Play it at **https://bollingercg.github.io/jungle-math-quest/**. Every merge to `main` runs the tests,
+rebuilds, and republishes it (`.github/workflows/pages.yml`). Pull requests build and test but don't publish.
 
     .venv/bin/python -m pip install pygbag
     ./web/build.sh                                   # builds into build/pygbag-app/build/web
     .venv/bin/python -m pygbag --bind localhost --port 8000 build/pygbag-app    # then open http://localhost:8000
 
-- Test with pygbag's own server on port 8000. A plain `python -m http.server` fails on `localhost`,
-  because the page looks for its runtime at `localhost:8000`.
+- Test with pygbag's own server on port 8000. On the host name `localhost` the page looks for its
+  runtime at `localhost:8000`, so a plain `python -m http.server` fails there. To test the built files
+  the way GitHub Pages serves them, use any static server and open it as `127.0.0.1` instead.
 - `main.py` must `import pygame` itself, or pygbag doesn't know to download it.
 - The finished `build/web` folder is plain static files, so any static host can serve it, including a
-  sub-path like `/jungle/`. The page fetches the Python and pygame runtime from pygame-web.github.io every time.
+  sub-path like `/jungle-math-quest/`. The page fetches the Python and pygame runtime from pygame-web.github.io every time.
 
 ## What changes in the browser
 
