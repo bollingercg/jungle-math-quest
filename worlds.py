@@ -1,4 +1,5 @@
-"""The overworlds you can explore: the steamy jungle, Autumn Hollow, the Lunar Base and the Training Camp.
+"""The overworlds you can explore: the steamy jungle, Autumn Hollow, the Lunar Base, the Training Camp
+and Transit City.
 Each new game gets a freshly generated map (mapgen.py) in the same legend as
 the original hand-drawn maps below.
 
@@ -14,11 +15,15 @@ Map legend (shared by both worlds):
     f landing-pad plating   A solar array   V rover   N antenna dish   L lander
   The Training Camp reuses T (trees), ~ (a pond) and # (stadium wall), and adds:
     f training mat   v sand   B bleachers   C cone   P flagpole   Q tire stack   W water cooler
+  Transit City uses T for city blocks, : for roads, ~ for a canal (with = road bridges), # for the station, and adds:
+    f tarmac / parking lot   v platform   A airplane   L control tower   N street lamp   V train car
+    B bus   P bus stop   C bike rack   Q taxi   W subway entrance
 Each canopy map uses one letter per secret grove; '.' means open sky.
 """
 import art
 import autumn
 import camp
+import city
 import lunar
 import mapgen
 from art import TILE
@@ -44,6 +49,7 @@ class World:
     gets its own procedurally generated map instead (see generate)."""
     cloud_shadows = True   # clouds drift their shadows over the map in cloudy weather
     fireflies = True       # fireflies come out at night
+    trees = "T"            # tiles that cast round, leafy shadows
 
     def __init__(self, **kw):
         self.__dict__.update(kw)
@@ -406,4 +412,43 @@ CAMP = World(
     animal_label="Camp sounds",
 )
 
-WORLDS = [JUNGLE, AUTUMN, LUNAR, CAMP]
+# Transit City's "classic" layout is drawn from a fixed seed too.
+CITY_SOLID = set("T~#GALNVBPCQW")
+CITY_MAP = mapgen.generate("city", 0, CITY_SOLID, len(city.RELICS), len(city.CHALLENGE_RELICS))
+
+CITY = World(
+    key="city",
+    name="Transit City",
+    title="TRANSIT CITY QUEST",
+    title_colors=((40, 90, 170), (255, 200, 40)),
+    tagline="Trains, planes, buses and a grand old station!",
+    **CITY_MAP,
+    solid=CITY_SOLID,
+    relics=city.RELICS,
+    challenge_relics=city.CHALLENGE_RELICS,
+    relic_rows=city.RELIC_ROWS,
+    art=city,
+    walls="#GT",
+    trees="",          # city blocks cast square shadows, like walls, not round tree shadows
+    shadow=city.SHADOW,
+    sun=city.SUN,
+    vignette=120,
+    glows={"N": (255, 214, 120)},
+    guide="Conductor Coo",
+    guide_rows=city.PIGEON,
+    goal="Grand Station",
+    goal_hint="Walk up the lamp-lined road to the station doors!",
+    secret="secret spot",
+    secret_cover="overpasses, station roofs and park trees",
+    secret_found="Ooh, a secret spot tucked out of sight!",
+    chest_found="A lost suitcase full of goodies!",
+    grove_icon=city.ROOF,
+    grove_color=(120, 200, 255),
+    critters="butterflies",
+    fireflies=False,
+    weather=("clear", "clear", "cloudy", "cloudy", "overcast", "rain", "storm", "fog", "snow"),
+    animals=("honk", "bell", "train", "jet", "pigeon", "crosswalk"),
+    animal_label="City traffic sounds",
+)
+
+WORLDS = [JUNGLE, AUTUMN, LUNAR, CAMP, CITY]

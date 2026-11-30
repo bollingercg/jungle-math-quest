@@ -330,6 +330,73 @@ def lodge(rnd):
     return dict(patch=_pad(core, [], "."))
 
 
+# ------------------------------------------------------------ city landmarks
+def grand_station(rnd):
+    """The Grand Station, with a lamp-lined road up to its big arched doors."""
+    w, h = rnd.choice((13, 15, 17)), rnd.randint(4, 5)
+    gc = w // 2 + 1
+    p = [[" "] * (w + 2) for _ in range(h + 3)]
+    for r in range(h):
+        for c in range(w):
+            p[r][c + 1] = "#"
+    p[h - 1][gc] = "G"
+    p[h - 1][0] = p[h - 1][w + 1] = "N"
+    for r in (h, h + 1):
+        p[r][gc - 1], p[r][gc], p[r][gc + 1] = "N", ":", "N"
+    p[h + 2][gc] = "e"
+    return dict(patch=p, goal=(h, gc))
+
+
+def airport(rnd):
+    """An airport apron: tarmac with parked planes, a control tower and runway lights."""
+    w, h = rnd.randint(11, 13), rnd.randint(7, 8)
+    core = [["f"] * w for _ in range(h)]
+    for c in range(2, w - 2, 4):
+        core[h // 2 - 1][c] = "A"
+    core[0][rnd.choice((0, w - 1))] = "L"
+    for c in range(1, w - 1, 3):
+        core[h - 1][c] = "N"
+    doors = [("S", 2 + 3 * rnd.randrange((w - 3) // 3)), (rnd.choice("WE"), rnd.randint(2, h - 3))]
+    return dict(patch=_pad(core, doors, "f"))
+
+
+def train_yard(rnd):
+    """Station platforms with long trains of cars waiting between them."""
+    w, h = rnd.randint(11, 14), rnd.choice((7, 9))
+    core = [["v"] * w for _ in range(h)]
+    for r in range(1, h - 1, 3):
+        for c in range(1, w - 1):
+            core[r][c] = "V"
+        core[r][rnd.choice((1, w - 2))] = "v"   # a gap between trains to slip through
+    doors = [("W", h - 2), ("E", rnd.randint(2, h - 2))]
+    return dict(patch=_pad(core, doors, "v"))
+
+
+def bus_depot(rnd):
+    """A parking lot with a row of buses and a bus stop by the gate."""
+    w, h = rnd.randint(10, 13), rnd.randint(6, 8)
+    core = [["f"] * w for _ in range(h)]
+    for c in range(1, w - 1, 2):
+        core[1][c] = "B"
+    door = rnd.randint(2, w - 3)
+    core[h - 2][door - 1 if door > 2 else door + 1] = "P"
+    doors = [("S", door), (rnd.choice("WE"), rnd.randint(3, h - 1))]
+    return dict(patch=_pad(core, doors, "f"))
+
+
+def subway_plaza(rnd):
+    """A paved plaza with subway entrances, bike racks and a taxi stand."""
+    w, h = rnd.randint(10, 13), rnd.randint(7, 9)
+    core = [["."] * w for _ in range(h)]
+    core[1][1] = core[1][w - 2] = "W"
+    for c in range(3, w - 3, 2):
+        core[h - 2][c] = "C"
+    core[2][w // 2] = core[3][w // 2] = "Q"
+    doors = [("N", w // 2 + 1), ("S", 2), (rnd.choice("WE"), h // 2)]
+    rnd.shuffle(doors)
+    return dict(patch=_pad(core, doors[:2], "."))
+
+
 THEMES = {
     # river: "v" runs top to bottom, "h" left to right; (min, max) width
     # decor: (solid props, what they stand beside, share of those spots to fill)
@@ -341,6 +408,9 @@ THEMES = {
     "camp": dict(river="h", river_w=(2, 3), goal=stadium,
                  landmarks=(cone_course, tire_run, bleacher_yard, lodge),
                  clearings=(13, 17), flowers=0.18, decor=("CCW", ":", 0.08)),
+    "city": dict(river="v", river_w=(2, 3), goal=grand_station,
+                 landmarks=(airport, train_yard, bus_depot, subway_plaza),
+                 clearings=(14, 18), flowers=0.15, decor=("PPC", ":", 0.08)),
     "lunar": dict(river="v", river_w=(2, 3), goal=moon_base,
                   landmarks=(landing_site, solar_farm, rover_depot, crater),
                   clearings=(14, 18), flowers=0.2, decor=("NV", ":", 0.06)),

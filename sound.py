@@ -238,12 +238,56 @@ def _clap(rate):
     return out
 
 
+# --------------------------------------------------------------- transit city
+def _mix(*parts):
+    """Play several tones at once (a chord), scaled so they don't clip."""
+    n = max(len(p) for p in parts)
+    return [sum(p[i] for p in parts if i < len(p)) / len(parts) for i in range(n)]
+
+
+def _honk(rate):
+    beep = _mix(_seg(rate, 0.16, 350, 350, "square"), _seg(rate, 0.16, 440, 440, "square"))
+    return beep + _gap(rate, 0.08) + beep
+
+
+def _bell(rate):
+    ding = _mix(_seg(rate, 0.35, 1320, 1300, am=(9, 0.6)), _seg(rate, 0.35, 2640, 2600, am=(9, 0.6)))
+    return ding + _gap(rate, 0.05) + ding
+
+
+def _train(rate):
+    horn = _mix(_seg(rate, 0.7, 277, 270, "saw"), _seg(rate, 0.7, 349, 342, "saw"),
+                _seg(rate, 0.7, 415, 408, "saw"))
+    clack = []
+    for _ in range(4):
+        clack += _seg(rate, 0.03, 180, 120, noise=0.9) + _gap(rate, 0.09)
+    return horn + _gap(rate, 0.1) + clack
+
+
+def _jet(rate):
+    return _seg(rate, 1.2, 900, 300, noise=0.9, am=(1.5, 0.5))
+
+
+def _pigeon(rate):
+    coo = _seg(rate, 0.18, 330, 380, vib=(18, 0.05)) + _seg(rate, 0.3, 380, 300, vib=(18, 0.05))
+    return coo + _gap(rate, 0.15) + coo
+
+
+def _crosswalk(rate):
+    out = []
+    for _ in range(6):
+        out += _seg(rate, 0.03, 2000, 2000, "square") + _gap(rate, 0.12)
+    return out
+
+
 ANIMALS = {"frog": _frog, "monkey": _monkey, "parrot": _parrot,
            "songbird": _songbird, "toucan": _toucan, "elephant": _elephant,
            "owl": _owl, "crow": _crow, "cricket": _cricket, "wolf": _wolf,
            "ghost": _ghost, "cat": _cat,
            "beep": _beep, "static": _static, "ping": _ping, "radio": _radio, "rover": _rover, "comms": _comms,
-           "whistle": _whistle, "cheer": _cheer, "bounce": _bounce, "clap": _clap}
+           "whistle": _whistle, "cheer": _cheer, "bounce": _bounce, "clap": _clap,
+           "honk": _honk, "bell": _bell, "train": _train, "jet": _jet, "pigeon": _pigeon,
+           "crosswalk": _crosswalk}
 
 
 def _pack(samples, channels, volume=0.2):
