@@ -123,7 +123,7 @@ Pick a world on the title screen with the arrow buttons (or LEFT / RIGHT):
   bell, a station clock, a signal lantern, pilot wings, a toy locomotive...)
   that open the doors of the Grand Station. The secret groves are **secret
   spots** hidden under highway overpasses, glass station roofs or park trees,
-  and the treasure chests are lost suitcases. Horns, trolley bells, train
+  and the treasure chests are lost suitcases. Car horns, trolley bells, train
   horns, jets, crosswalk beeps and cooing pigeons make the sound. It uses no
   real city, transit agency, airline or station names, logos or maps.
 
